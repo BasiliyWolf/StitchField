@@ -10,14 +10,27 @@ final class Pattern {
     int w,h;
     int[] colors, cells; String[] labels;
     BitSet done = new BitSet();
+    final ArrayList<Element> elements = new ArrayList<>();
+    static final class Element {
+        final String type; final float x,y,x2,y2; final int color;
+        Element(String type,float x,float y,float x2,float y2,int color){this.type=type;this.x=x;this.y=y;this.x2=x2;this.y2=y2;this.color=color;}
+        boolean line(){return type.startsWith("line:");}
+        float size(){return type.equals("pinch")||type.equals("three_quarters")?.5f:1f;}
+        float distance(float xx,float yy){
+            if(!line())return (float)Math.hypot(xx-x-size()/2,yy-y-size()/2);
+            float dx=x2-x,dy=y2-y,t=(dx*dx+dy*dy)==0?0:Math.max(0,Math.min(1,((xx-x)*dx+(yy-y)*dy)/(dx*dx+dy*dy)));
+            return (float)Math.hypot(xx-x-t*dx,yy-y-t*dy);
+        }
+    }
+    boolean validIndex(int k){return k>=0&&(k<cells.length?cells[k]>=0:k<cells.length+elements.size());}
     Pattern(String name,int w,int h,int[] colors,int[] cells) {
         this.id=UUID.randomUUID().toString(); this.name=name; this.w=w; this.h=h;
         this.colors=colors; this.cells=cells; this.labels=new String[colors.length]; Arrays.fill(labels,"");
     }
-    int active(){int n=0;for(int c:cells)if(c>=0)n++;return n;}
+    int active(){int n=0;for(int c:cells)if(c>=0)n++;return n+elements.size();}
     int completed(){return done.cardinality();}
     String symbol(int i){return i<SYMBOLS.length()?SYMBOLS.substring(i,i+1):String.valueOf(i+1);}
-    int count(int i, boolean completed){int n=0;for(int k=0;k<cells.length;k++)if(cells[k]==i&&(!completed||done.get(k)))n++;return n;}
+    int count(int i, boolean completed){int n=0;for(int k=0;k<cells.length;k++)if(cells[k]==i&&(!completed||done.get(k)))n++;for(int k=0;k<elements.size();k++)if(elements.get(k).color==i&&(!completed||done.get(cells.length+k)))n++;return n;}
     JSONObject json() throws JSONException {
         JSONObject o=new JSONObject();
         o.put("format","stitchfield-1");o.put("id",id);o.put("name",name);o.put("width",w);o.put("height",h);
@@ -25,7 +38,7 @@ final class Pattern {
         for(int c:colors)a.put(String.format(Locale.ROOT,"#%06X",c&0xffffff));
         for(int c:cells)b.put(c);
         for(int k=done.nextSetBit(0);k>=0;k=done.nextSetBit(k+1))d.put(k);
-        JSONArray names=new JSONArray(); for(String label:labels)names.put(label); o.put("labels",names); o.put("colors",a);o.put("cells",b);o.put("done",d);return o;
+        JSONArray names=new JSONArray(); for(String label:labels)names.put(label); o.put("labels",names); o.put("colors",a);o.put("cells",b);o.put("done",d); JSONArray els=new JSONArray(); for(Element e:elements){JSONArray ar=new JSONArray();ar.put(e.type);ar.put(e.x);ar.put(e.y);ar.put(e.x2);ar.put(e.y2);ar.put(e.color);els.put(ar);} o.put("elements",els);return o;
     }
     static Pattern parse(JSONObject o) throws JSONException {
         if(!"stitchfield-1".equals(o.optString("format")))throw new JSONException("Неизвестный формат схемы");
@@ -42,8 +55,18 @@ final class Pattern {
         for(int i=0;i<cells.length;i++){cells[i]=b.getInt(i);if(cells[i]<-1||cells[i]>=cols.length)throw new JSONException("Некорректный индекс цвета");}
         Pattern p=new Pattern(o.optString("name","Схема"),w,h,cols,cells);
         JSONArray names=o.optJSONArray("labels"); if(names!=null)for(int i=0;i<Math.min(names.length(),cols.length);i++)p.labels[i]=names.optString(i,""); String id=o.optString("id");if(id.matches("[a-zA-Z0-9-]{1,64}"))p.id=id;
+        JSONArray els=o.optJSONArray("elements");
+        if(els!=null){
+            if(els.length()>500000)throw new JSONException("Слишком много элементов");
+            for(int i=0;i<els.length();i++){
+                JSONArray ar=els.getJSONArray(i);
+                String type=ar.getString(0);float x=(float)ar.getDouble(1),y=(float)ar.getDouble(2),x2=(float)ar.getDouble(3),y2=(float)ar.getDouble(4);int col=ar.getInt(5);
+                if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(x2)||!Float.isFinite(y2)||x<0||y<0||x>w+1||y>h+1||x2<0||y2<0||x2>w+1||y2>h+1||col<0||col>=cols.length)throw new JSONException("Некорректный элемент");
+                p.elements.add(new Element(type,x,y,x2,y2,col));
+            }
+        }
         JSONArray d=o.optJSONArray("done");
-        if(d!=null)for(int i=0;i<d.length();i++){int j=d.getInt(i);if(j>=0&&j<cells.length&&cells[j]>=0)p.done.set(j);}
+        if(d!=null)for(int i=0;i<d.length();i++){int j=d.getInt(i);if(p.validIndex(j))p.done.set(j);}
         return p;
     }
     static Pattern demo() {
