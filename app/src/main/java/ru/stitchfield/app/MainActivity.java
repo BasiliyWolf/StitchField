@@ -18,7 +18,8 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     static final int BG=0xfff6f1e8,INK=0xff243c35,GREEN=0xff2a665b,SOFT=0xffe5ece3,WHITE=0xfffffdf8,MUTED=0xff68776d;
-    static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12;
+    static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12,SAGA_KEY=13;
+    Uri pendingSaga;
     final ArrayList<Pattern> patterns=new ArrayList<>();
     Pattern current; GridView grid; LinearLayout root,palette; TextView progress;
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -145,9 +146,17 @@ public class MainActivity extends Activity {
     }
     void actions(){new AlertDialog.Builder(this).setTitle(current.name).setItems(new String[]{"Экспорт проекта с прогрессом","Сбросить прогресс"},(d,i)->{if(i==0)export();else new AlertDialog.Builder(this).setTitle("Сбросить все отметки?").setPositiveButton("Сбросить",(a,b)->{grid.snapshot();current.done.clear();grid.invalidate();setProgress();scheduleSave();}).setNegativeButton("Отмена",null).show();}).show();}
     void importSaga(Uri uri){
+        File keyFile=new File(getFilesDir(),"saga-local.key");
+        if(!keyFile.isFile()){
+            pendingSaga=uri;
+            new AlertDialog.Builder(this).setTitle("Поддержка SAGA").setMessage("Один раз выберите saga-compatibility.key. Он останется только внутри приложения.")
+                .setPositiveButton("Выбрать ключ",(d,w)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAGA_KEY);})
+                .setNegativeButton("Отмена",null).show();return;
+        }
         ProgressDialog dialog=ProgressDialog.show(this,"Импорт SAGA","Чтение оригинальной схемы…",true,false);
         new Thread(()->{try{
-            List<Pattern> loaded;try(InputStream in=getContentResolver().openInputStream(uri)){loaded=SagaReader.read(in,name(uri),SagaReader.builtInKey());}
+            byte[] key;try(InputStream in=new FileInputStream(keyFile)){key=read(in,48);}
+            List<Pattern> loaded;try(InputStream in=getContentResolver().openInputStream(uri)){loaded=SagaReader.read(in,name(uri),key);}
             runOnUiThread(()->{dialog.dismiss();for(Pattern p:loaded){patterns.add(p);save(p);}editor(loaded.get(0));});
         }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка SAGA: "+e.getMessage());});}}).start();
     }
@@ -194,6 +203,13 @@ public class MainActivity extends Activity {
     void export(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,current.name+".stitchfield.json");startActivityForResult(i,EXPORT);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();
+        if(request==SAGA_KEY){
+            try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(new File(getFilesDir(),"saga-local.key"))){
+                byte[] key=read(in,48);if(key.length!=48)throw new IOException("Некорректная длина ключа");out.write(key);out.getFD().sync();
+                Uri original=pendingSaga;pendingSaga=null;if(original!=null)importSaga(original);
+            }catch(Exception e){toast("Ошибка ключа: "+e.getMessage());}
+            return;
+        }
         if(request==SCAN_FOLDER){
             try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
             scanFolder(uri);return;
