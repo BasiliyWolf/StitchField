@@ -8,6 +8,7 @@ import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.provider.OpenableColumns;
+import android.provider.DocumentsContract;
 import android.view.*;
 import android.widget.*;
 import org.json.JSONObject;
@@ -17,8 +18,7 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     static final int BG=0xfff6f1e8,INK=0xff243c35,GREEN=0xff2a665b,SOFT=0xffe5ece3,WHITE=0xfffffdf8,MUTED=0xff68776d;
-    static final int OPEN=10,EXPORT=11,SAGA_KEY=12;
-    Uri pendingSaga;
+    static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12;
     final ArrayList<Pattern> patterns=new ArrayList<>();
     Pattern current; GridView grid; LinearLayout root,palette; TextView progress;
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
         if(current!=null)save(current);current=null;grid=null;base();
         LinearLayout head=col();pad(head,20,15);head.addView(text("StitchField",30,INK,true));head.addView(text("Мои схемы",16,MUTED,false));gap(head,14);
         head.addView(chip("＋  Импортировать схему",true,this::pick));root.addView(head);
+        LinearLayout scanBar=row();pad(scanBar,20,0);scanBar.addView(chip("⌕  Автопоиск схем",false,this::pickScanFolder),new LinearLayout.LayoutParams(-1,-2));root.addView(scanBar);
         ScrollView scroll=new ScrollView(this);LinearLayout items=col();pad(items,16,6);scroll.addView(items);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         for(Pattern p:patterns){
             LinearLayout card=row();pad(card,12,12);card.setBackground(bg(WHITE,16));
@@ -88,23 +89,39 @@ public class MainActivity extends Activity {
     void delete(Pattern p){new AlertDialog.Builder(this).setTitle("Удалить схему?").setMessage("Будут удалены схема и её прогресс.").setPositiveButton("Удалить",(d,w)->{if(new File(storage(),p.id+".json").delete()){patterns.remove(p);library();}else toast("Не удалось удалить схему");}).setNegativeButton("Отмена",null).show();}
     void setProgress(){if(current!=null&&progress!=null)progress.setText(percent(current)+"%  ·  "+current.completed()+" / "+current.active()+" стежков");}
     void editor(Pattern p){
-        current=p;base();
-        LinearLayout head=col();pad(head,12,8);LinearLayout nav=row();
-        nav.addView(chip("‹  Схемы",false,this::library));
-        TextView title=text(p.name,18,INK,true);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(12),0,dp(8),0);nav.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        nav.addView(chip("⋯",false,this::actions));head.addView(nav);gap(head,6);
-        progress=text("",13,GREEN,true);head.addView(progress);setProgress();root.addView(head);
-        grid=new GridView(this,p,()->{setProgress();scheduleSave();});
-        LinearLayout tools=row();pad(tools,8,4);
-        TextView pan=chip("Обзор",true,()->{}),mark=chip("Вышить",false,()->{}),erase=chip("Снять",false,()->{});
-        View.OnClickListener listener=v->{grid.mode=v==pan?0:v==mark?1:2;TextView[] bs={pan,mark,erase};for(int i=0;i<bs.length;i++){bs[i].setBackground(bg(i==grid.mode?GREEN:SOFT,10));bs[i].setTextColor(i==grid.mode?WHITE:INK);}};
-        pan.setOnClickListener(listener);mark.setOnClickListener(listener);erase.setOnClickListener(listener);
-        for(TextView b:new TextView[]{pan,mark,erase}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),0);tools.addView(b,lp);}
-        root.addView(tools);
+        current=p;
+        FrameLayout screen=new FrameLayout(this);screen.setBackgroundColor(BG);setContentView(screen);
+        root=col();root.setBackgroundColor(BG);screen.addView(root,new FrameLayout.LayoutParams(-1,-1));
+
+        LinearLayout head=row();pad(head,10,8);
+        head.addView(chip("‹",false,this::library));
+        LinearLayout caption=col();caption.setPadding(dp(10),0,dp(6),0);
+        TextView title=text(p.name,17,INK,true);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);caption.addView(title);
+        progress=text("",12,GREEN,true);caption.addView(progress);setProgress();head.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
+        TextView pan=chip("✋",false,()->{});head.addView(pan);
+        head.addView(chip("⋯",false,this::actions));root.addView(head);
+
+        grid=new GridView(this,p,()->{setProgress();scheduleSave();});grid.mode=1;
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout zoom=row();pad(zoom,8,4);zoom.addView(chip("−",false,()->grid.magnify(.8f)));zoom.addView(chip("＋",false,()->grid.magnify(1.25f)));zoom.addView(chip("Вписать",false,grid::fit));
-        TextView display=chip("Цвет + знак",false,()->{});display.setOnClickListener(v->{grid.display=1-grid.display;display.setText(grid.display==0?"Цвет + знак":"Знаки");grid.invalidate();});zoom.addView(display,new LinearLayout.LayoutParams(0,-2,1));zoom.addView(chip("↶",false,grid::undo));root.addView(zoom);
-        HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);palette=row();pad(palette,8,7);hs.addView(palette);root.addView(hs);
+
+        LinearLayout controls=row();pad(controls,8,4);
+        controls.addView(chip("−",false,()->grid.magnify(.8f)));
+        controls.addView(chip("＋",false,()->grid.magnify(1.25f)));
+        controls.addView(chip("Вписать",false,grid::fit));
+        TextView display=chip("Цвет",false,()->{});display.setOnClickListener(v->{grid.display=1-grid.display;display.setText(grid.display==0?"Цвет":"Знаки");grid.invalidate();});controls.addView(display,new LinearLayout.LayoutParams(0,-2,1));
+        controls.addView(chip("↶",false,grid::undo));root.addView(controls);
+
+        HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.setBackgroundColor(WHITE);
+        palette=row();pad(palette,8,7);hs.addView(palette);root.addView(hs);
+
+        TextView stitch=chip("✚  Вышивать",true,()->{});stitch.setTextSize(15);stitch.setElevation(dp(10));stitch.setPadding(dp(18),dp(13),dp(18),dp(13));
+        FrameLayout.LayoutParams floating=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);floating.setMargins(dp(14),dp(14),dp(14),dp(116));screen.addView(stitch,floating);
+        stitch.setOnClickListener(v->{
+            if(grid.mode==1){grid.mode=2;stitch.setText("−  Снять");stitch.setBackground(bg(0xffa74d49,18));}
+            else{grid.mode=1;stitch.setText("✚  Вышивать");stitch.setBackground(bg(GREEN,18));}
+        });
+        pan.setOnClickListener(v->{grid.mode=0;stitch.setText("✚  Вышивать");stitch.setBackground(bg(SOFT,18));stitch.setTextColor(INK);});
+        stitch.setOnLongClickListener(v->{grid.mode=1;stitch.setText("✚  Вышивать");stitch.setBackground(bg(GREEN,18));stitch.setTextColor(WHITE);return true;});
         refreshPalette();
     }
     void refreshPalette(){
@@ -127,43 +144,63 @@ public class MainActivity extends Activity {
         handler.postDelayed(pending,350);
     }
     void actions(){new AlertDialog.Builder(this).setTitle(current.name).setItems(new String[]{"Экспорт проекта с прогрессом","Сбросить прогресс"},(d,i)->{if(i==0)export();else new AlertDialog.Builder(this).setTitle("Сбросить все отметки?").setPositiveButton("Сбросить",(a,b)->{grid.snapshot();current.done.clear();grid.invalidate();setProgress();scheduleSave();}).setNegativeButton("Отмена",null).show();}).show();}
-    File sagaKey(){return new File(getFilesDir(),"saga-local.key");}
     void importSaga(Uri uri){
-        if(!sagaKey().isFile()){
-            pendingSaga=uri;
-            new AlertDialog.Builder(this).setTitle("Поддержка SAGA")
-                .setMessage("Для первого импорта выберите файл saga-compatibility.key. Старое приложение и APK не нужны. Ключ хранится только на устройстве.")
-                .setPositiveButton("Выбрать ключ",(d,w)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAGA_KEY);})
-                .setNegativeButton("Отмена",null).show();return;
-        }
         ProgressDialog dialog=ProgressDialog.show(this,"Импорт SAGA","Чтение оригинальной схемы…",true,false);
         new Thread(()->{try{
-            byte[] key;try(InputStream in=new FileInputStream(sagaKey())){key=read(in,48);}
-            List<Pattern> loaded;try(InputStream in=getContentResolver().openInputStream(uri)){loaded=SagaReader.read(in,name(uri),key);}
+            List<Pattern> loaded;try(InputStream in=getContentResolver().openInputStream(uri)){loaded=SagaReader.read(in,name(uri),SagaReader.builtInKey());}
             runOnUiThread(()->{dialog.dismiss();for(Pattern p:loaded){patterns.add(p);save(p);}editor(loaded.get(0));});
         }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка SAGA: "+e.getMessage());});}}).start();
     }
-    void configureSaga(Uri uri){
-        ProgressDialog dialog=ProgressDialog.show(this,"Совместимость SAGA","Проверка ключа…",true,false);
-        new Thread(()->{try{
-            byte[] key;try(InputStream in=getContentResolver().openInputStream(uri)){key=read(in,48);}
-            if(key.length!=48)throw new IOException("Ключ должен содержать 48 байт");
-            byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(key);StringBuilder hex=new StringBuilder();for(byte b:hash)hex.append(String.format(Locale.ROOT,"%02X",b&255));
-            if(!hex.toString().equals("4A07E0E6E299EAC3CF197F9CB9039EC846EBA47BD0E915EC7BD4FE0C970CB3B8"))throw new IOException("Некорректный ключ совместимости SAGA");
-            try(FileOutputStream out=new FileOutputStream(sagaKey())){out.write(key);out.getFD().sync();}
-            runOnUiThread(()->{dialog.dismiss();if(pendingSaga!=null){Uri original=pendingSaga;pendingSaga=null;importSaga(original);}else toast("SAGA настроена");});
-        }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка ключа: "+e.getMessage());});}}).start();
+    void pickScanFolder(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        startActivityForResult(i,SCAN_FOLDER);
+    }
+    boolean supportedName(String name){
+        String n=name.toLowerCase(Locale.ROOT);
+        return n.endsWith(".saga")||n.endsWith(".oxs")||n.endsWith(".json")||n.endsWith(".stitchfield");
+    }
+    void collectDocuments(Uri tree,String parent,int depth,ArrayList<Uri> uris,ArrayList<String> names)throws Exception{
+        if(depth>16||uris.size()>=500)return;
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,parent);
+        String[] columns={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try(Cursor cursor=getContentResolver().query(children,columns,null,null,null)){
+            if(cursor==null)return;
+            while(cursor.moveToNext()&&uris.size()<500){
+                String id=cursor.getString(0),title=cursor.getString(1),type=cursor.getString(2);
+                if(DocumentsContract.Document.MIME_TYPE_DIR.equals(type))collectDocuments(tree,id,depth+1,uris,names);
+                else if(title!=null&&supportedName(title)){uris.add(DocumentsContract.buildDocumentUriUsingTree(tree,id));names.add(title);}
+            }
+        }
+    }
+    void scanFolder(Uri tree){
+        ProgressDialog dialog=ProgressDialog.show(this,"Автопоиск","Поиск поддерживаемых схем…",true,false);
+        new Thread(()->{
+            ArrayList<Uri> uris=new ArrayList<>();ArrayList<String> names=new ArrayList<>();String error=null;
+            try{collectDocuments(tree,DocumentsContract.getTreeDocumentId(tree),0,uris,names);}catch(Exception e){error=e.getMessage();}
+            final String failure=error;
+            runOnUiThread(()->{
+                dialog.dismiss();
+                if(failure!=null){toast("Ошибка поиска: "+failure);return;}
+                if(uris.isEmpty()){toast("Поддерживаемые схемы не найдены");return;}
+                new AlertDialog.Builder(this).setTitle("Найдено схем: "+uris.size()).setItems(names.toArray(new String[0]),(d,which)->{
+                    Intent selected=new Intent().setData(uris.get(which));onActivityResult(OPEN,RESULT_OK,selected);
+                }).setNegativeButton("Закрыть",null).show();
+            });
+        }).start();
     }
     void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,OPEN);}
     String name(Uri u){try(Cursor c=getContentResolver().query(u,null,null,null,null)){if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(i>=0)return c.getString(i);}}catch(Exception ignored){}return "Схема";}
     void export(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,current.name+".stitchfield.json");startActivityForResult(i,EXPORT);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();
-        if(request==SAGA_KEY){configureSaga(uri);return;}
+        if(request==SCAN_FOLDER){
+            try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+            scanFolder(uri);return;
+        }
         if(request==EXPORT&&current!=null){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");out.write(current.json().toString().getBytes(StandardCharsets.UTF_8));toast("Проект сохранён");}catch(Exception e){toast("Ошибка экспорта: "+e.getMessage());}return;}
         if(request!=OPEN)return;
         String n=name(uri),lower=n.toLowerCase(Locale.ROOT);
-        if(lower.endsWith(".key")){configureSaga(uri);return;}
         if(lower.endsWith(".saga")){importSaga(uri);return;}
         if(lower.endsWith(".xsd")||lower.endsWith(".pat")||lower.endsWith(".pdf")){toast("Импорт этого формата ещё не реализован");return;}
         try{
