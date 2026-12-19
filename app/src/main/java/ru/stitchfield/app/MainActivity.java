@@ -18,7 +18,8 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     static final int BG=0xfff6f1e8,INK=0xff243c35,GREEN=0xff2a665b,SOFT=0xffe5ece3,WHITE=0xfffffdf8,MUTED=0xff68776d;
-    static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12,SAGA_KEY=13;
+    static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12,SAGA_KEY=13,EXPORT_LOG=14;
+    File pendingLog;
     Uri pendingSaga;
     final ArrayList<Pattern> patterns=new ArrayList<>();
     final ArrayList<View> libraryCards=new ArrayList<>();
@@ -233,7 +234,22 @@ public class MainActivity extends Activity {
         new Thread(()->{try{
             Pattern p;try(InputStream in=getContentResolver().openInputStream(uri)){p=PdfPatternReader.read(this,in,filename);}
             runOnUiThread(()->{dialog.dismiss();patterns.add(p);save(p);editor(p);});
-        }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка PDF: "+e.getMessage());});}}).start();
+        }catch(Exception e){runOnUiThread(()->{dialog.dismiss();reportError("Ошибка распознавания PDF",e);});}}).start();
+    }
+    void reportError(String title,Throwable error){
+        try{
+            File dir=new File(getFilesDir(),"logs");dir.mkdirs();pendingLog=new File(dir,"stitchfield-"+System.currentTimeMillis()+".log");
+            try(PrintWriter w=new PrintWriter(new OutputStreamWriter(new FileOutputStream(pendingLog),StandardCharsets.UTF_8))){
+                w.println("StitchField 0.5.1");w.println("Android "+android.os.Build.VERSION.RELEASE+" (API "+android.os.Build.VERSION.SDK_INT+")");
+                w.println("Device: "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL);w.println();error.printStackTrace(w);
+            }
+        }catch(Exception ignored){pendingLog=null;}
+        new AlertDialog.Builder(this).setTitle(title).setMessage(error.getMessage()==null?error.getClass().getSimpleName():error.getMessage())
+            .setPositiveButton("Сохранить LOG",(d,w)->saveLog()).setNegativeButton("Закрыть",null).show();
+    }
+    void saveLog(){
+        if(pendingLog==null){toast("LOG создать не удалось");return;}
+        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("text/plain");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,pendingLog.getName());startActivityForResult(i,EXPORT_LOG);
     }
     void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,OPEN);}
     String name(Uri u){try(Cursor c=getContentResolver().query(u,null,null,null,null)){if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(i>=0)return c.getString(i);}}catch(Exception ignored){}return "Схема";}
@@ -250,6 +266,10 @@ public class MainActivity extends Activity {
         if(request==SCAN_FOLDER){
             try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
             scanFolder(uri);return;
+        }
+        if(request==EXPORT_LOG&&pendingLog!=null){
+            try(InputStream in=new FileInputStream(pendingLog);OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");byte[] b=new byte[8192];for(int n;(n=in.read(b))>0;)out.write(b,0,n);toast("LOG сохранён");}
+            catch(Exception e){toast("Ошибка сохранения LOG: "+e.getMessage());}return;
         }
         if(request==EXPORT&&current!=null){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");out.write(current.json().toString().getBytes(StandardCharsets.UTF_8));toast("Проект сохранён");}catch(Exception e){toast("Ошибка экспорта: "+e.getMessage());}return;}
         if(request!=OPEN)return;

@@ -27,8 +27,8 @@ final class PdfPatternReader {
         PDFBoxResourceLoader.init(context.getApplicationContext());
         Collector c=new Collector();String all;
         try(PDDocument doc=PDDocument.load(input)){if(doc.isEncrypted())throw new IOException("Password-protected PDF");all=c.getText(doc);}
-        int targetW=0,targetH=0;Matcher size=java.util.regex.Pattern.compile("(?i)(\\d{2,4})\\s*[xX]\\s*(\\d{2,4})").matcher(all);
-        if(size.find()){targetW=Integer.parseInt(size.group(1));targetH=Integer.parseInt(size.group(2));}
+        int targetW=0,targetH=0;Matcher size=java.util.regex.Pattern.compile("(?i)(\\d{2,4})\\s*[xX\\u00D7\\u0445]\\s*(\\d{2,4})").matcher(all);
+        while(size.find()){int w=Integer.parseInt(size.group(1)),h=Integer.parseInt(size.group(2));if(w>=10&&h>=10&&w<=1000&&h<=1000){targetW=w;targetH=h;break;}}
         ArrayList<Block> blocks=new ArrayList<>();for(Page p:c.pages){Block b=block(p);if(b!=null)blocks.add(b);}
         if(blocks.isEmpty())throw new IOException("No vector chart grid found; scanned PDFs are not supported yet");
         if(targetW<1){targetW=0;for(Block b:blocks)targetW=Math.max(targetW,b.w);targetH=blocks.stream().mapToInt(b->b.h).sum();}
