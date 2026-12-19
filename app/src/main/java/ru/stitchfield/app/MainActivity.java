@@ -17,7 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    static final int BG=0xfff6f1e8,INK=0xff243c35,GREEN=0xff2a665b,SOFT=0xffe5ece3,WHITE=0xfffffdf8,MUTED=0xff68776d;
+    static int BG,INK,GREEN,SOFT,WHITE,MUTED;
+    boolean dark;
     static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12,SAGA_KEY=13,EXPORT_LOG=14;
     File pendingLog;
     Uri pendingSaga;
@@ -25,7 +26,16 @@ public class MainActivity extends Activity {
     final ArrayList<View> libraryCards=new ArrayList<>();
     Pattern current; GridView grid; LinearLayout root,palette; TextView progress;
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
-    @Override public void onCreate(Bundle b){super.onCreate(b);load();if(patterns.isEmpty()){Pattern demo=Pattern.demo();patterns.add(demo);save(demo);}library();if(Intent.ACTION_VIEW.equals(getIntent().getAction())&&getIntent().getData()!=null)handler.post(()->openExternal(getIntent().getData()));}
+    @Override public void onCreate(Bundle b){int tm=getSharedPreferences("ui",MODE_PRIVATE).getInt("theme",0);boolean sd=(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;setTheme(tm==2||(tm==0&&sd)?R.style.AppThemeDark:R.style.AppTheme);super.onCreate(b);applyThemeColors();load();if(patterns.isEmpty()){Pattern demo=Pattern.demo();patterns.add(demo);save(demo);}library();if(Intent.ACTION_VIEW.equals(getIntent().getAction())&&getIntent().getData()!=null)handler.post(()->openExternal(getIntent().getData()));}
+    void applyThemeColors(){
+        int mode=getSharedPreferences("ui",MODE_PRIVATE).getInt("theme",0);
+        boolean systemDark=(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        dark=mode==2||(mode==0&&systemDark);
+        BG=dark?0xff111815:0xfff7f4ec;INK=dark?0xffe5eee9:0xff183c33;GREEN=dark?0xff73d5bf:0xff146b5b;
+        SOFT=dark?0xff27332f:0xffe5eee9;WHITE=dark?0xff1b2421:0xfffffdf8;MUTED=dark?0xffa8b8b1:0xff697a73;
+        getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    }
     File storage(){File f=new File(getFilesDir(),"patterns");f.mkdirs();return f;}
     void load(){
         File[] files=storage().listFiles((d,n)->n.endsWith(".json"));
@@ -53,6 +63,9 @@ public class MainActivity extends Activity {
         t.setBackground(bg(active?GREEN:SOFT,10));t.setPadding(dp(12),dp(9),dp(12),dp(9));
         t.setMinHeight(dp(42));t.setOnClickListener(v->onClick.run());return t;
     }
+    ImageButton iconButton(int icon,String description,Runnable action){
+        ImageButton b=new ImageButton(this);b.setImageResource(icon);b.setColorFilter(INK);b.setContentDescription(description);b.setBackground(bg(SOFT,14));b.setPadding(dp(12),dp(12),dp(12),dp(12));b.setOnClickListener(v->action.run());return b;
+    }
     void pad(LinearLayout l,int x,int y){l.setPadding(dp(x),dp(y),dp(x),dp(y));}
     void base(){root=col();root.setBackgroundColor(BG);setContentView(root);}
     void gap(LinearLayout l,int height){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,dp(height)));}
@@ -60,9 +73,9 @@ public class MainActivity extends Activity {
         if(current!=null)save(current);current=null;grid=null;base();
         libraryCards.clear();
         LinearLayout head=col();pad(head,20,15);
-        LinearLayout titleRow=row();LinearLayout titles=col();titles.addView(text("StitchField",30,INK,true));titles.addView(text("Мои схемы",16,MUTED,false));titleRow.addView(titles,new LinearLayout.LayoutParams(0,-2,1));titleRow.addView(chip("⚙",false,this::settings));head.addView(titleRow);gap(head,12);
-        EditText search=new EditText(this);search.setSingleLine(true);search.setHint("⌕  Найти вышивку");search.setTextSize(15);search.setPadding(dp(14),0,dp(14),0);search.setBackground(bg(WHITE,14));head.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));gap(head,10);
-        head.addView(chip("＋  Импортировать схему",true,this::pick));root.addView(head);
+        LinearLayout titleRow=row();LinearLayout titles=col();titles.addView(text("StitchField",30,INK,true));titles.addView(text("Мои схемы",16,MUTED,false));titleRow.addView(titles,new LinearLayout.LayoutParams(0,-2,1));titleRow.addView(iconButton(R.drawable.ic_settings,"Настройки",this::settings),new LinearLayout.LayoutParams(dp(48),dp(48)));head.addView(titleRow);gap(head,12);
+        EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Найти вышивку");search.setTextSize(15);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_search,0,0,0);search.setCompoundDrawablePadding(dp(10));search.setPadding(dp(14),0,dp(14),0);search.setBackground(bg(WHITE,14));head.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));gap(head,10);
+        TextView importButton=chip("Импортировать схему",true,this::pick);importButton.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_add,0,0,0);importButton.setCompoundDrawablePadding(dp(8));head.addView(importButton);root.addView(head);
         LinearLayout scanBar=row();pad(scanBar,20,0);scanBar.addView(chip("⌕  Автопоиск схем",false,this::pickScanFolder),new LinearLayout.LayoutParams(-1,-2));root.addView(scanBar);
         ScrollView scroll=new ScrollView(this);LinearLayout items=col();pad(items,16,6);scroll.addView(items);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         for(Pattern p:patterns){
@@ -78,14 +91,27 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);items.addView(card,lp);
         }
         search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){String q=s.toString().trim().toLowerCase(Locale.ROOT);for(View v:libraryCards)v.setVisibility(q.isEmpty()||String.valueOf(v.getTag()).contains(q)?View.VISIBLE:View.GONE);}public void afterTextChanged(android.text.Editable e){}});
-        TextView foot=text("Нажмите на схему, чтобы продолжить вышивку",12,MUTED,false);foot.setGravity(Gravity.CENTER);foot.setPadding(dp(12),dp(8),dp(12),dp(12));root.addView(foot);
+        LinearLayout nav=row();nav.setBackground(bg(WHITE,18));nav.setPadding(dp(8),dp(6),dp(8),dp(6));
+        nav.addView(navItem(R.drawable.ic_library,"Схемы",true,this::library),new LinearLayout.LayoutParams(0,dp(58),1));
+        nav.addView(navItem(R.drawable.ic_add,"Импорт",false,this::pick),new LinearLayout.LayoutParams(0,dp(58),1));
+        nav.addView(navItem(R.drawable.ic_settings,"Настройки",false,this::settings),new LinearLayout.LayoutParams(0,dp(58),1));root.addView(nav);
+    }
+    View navItem(int icon,String label,boolean active,Runnable action){
+        LinearLayout box=col();box.setGravity(Gravity.CENTER);ImageView image=new ImageView(this);image.setImageResource(icon);image.setColorFilter(active?GREEN:MUTED);box.addView(image,new LinearLayout.LayoutParams(dp(24),dp(24)));TextView caption=text(label,12,active?GREEN:MUTED,active);caption.setGravity(Gravity.CENTER);box.addView(caption);box.setContentDescription(label);box.setOnClickListener(v->action.run());return box;
     }
     void settings(){
         base();LinearLayout head=row();pad(head,14,12);head.addView(chip("‹",false,this::library));TextView title=text("Настройки",24,INK,true);title.setPadding(dp(12),0,0,0);head.addView(title);root.addView(head);
         LinearLayout body=col();pad(body,20,12);
-        TextView assoc=chip("🔗  Ассоциации файлов",false,this::associationSettings);body.addView(assoc,new LinearLayout.LayoutParams(-1,-2));gap(body,10);
+        TextView assoc=chip("Ассоциации файлов",false,this::associationSettings);assoc.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_library,0,0,0);assoc.setCompoundDrawablePadding(dp(8));body.addView(assoc,new LinearLayout.LayoutParams(-1,-2));gap(body,10);
         TextView formats=text("Открывать через StitchField: SAGA, OXS, StitchField JSON и PDF",14,MUTED,false);formats.setPadding(dp(8),0,dp(8),0);body.addView(formats);gap(body,18);
-        TextView info=text("Версия 0.5.0\nAndroid 11+",14,INK,false);info.setPadding(dp(8),dp(12),dp(8),dp(12));info.setBackground(bg(WHITE,12));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(body);
+        TextView theme=chip("Тема оформления",false,this::chooseTheme);theme.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_theme,0,0,0);theme.setCompoundDrawablePadding(dp(8));body.addView(theme,new LinearLayout.LayoutParams(-1,-2));gap(body,18);
+        TextView info=text("Версия 0.6.0\nAndroid 11+",14,INK,false);info.setPadding(dp(14),dp(14),dp(14),dp(14));info.setBackground(bg(WHITE,12));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(body);
+    }
+    void chooseTheme(){
+        int selected=getSharedPreferences("ui",MODE_PRIVATE).getInt("theme",0);
+        new AlertDialog.Builder(this).setTitle("Тема оформления").setSingleChoiceItems(new String[]{"Системная","Светлая","Тёмная"},selected,(d,which)->{
+            getSharedPreferences("ui",MODE_PRIVATE).edit().putInt("theme",which).apply();d.dismiss();recreate();
+        }).setNegativeButton("Отмена",null).show();
     }
     void associationSettings(){
         try{Intent i=new Intent("android.settings.APP_OPEN_BY_DEFAULT_SETTINGS",Uri.parse("package:"+getPackageName()));startActivity(i);}

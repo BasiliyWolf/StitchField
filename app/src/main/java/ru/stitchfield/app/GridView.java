@@ -14,6 +14,7 @@ final class GridView extends View {
     int mode=0, filter=-1, display=0; // 0 move, 1 mark, 2 erase
     final Bitmap overview;
     final String[] symbols;
+    final boolean dark;
     boolean initialized=false, moved=false, multi=false, editing=false;
     Runnable onEdit;
     static final int TILE=8;
@@ -42,10 +43,10 @@ final class GridView extends View {
         return visible;
     }
     GridView(Context c,Pattern p,Runnable onEdit) {
-        super(c);pattern=p;this.onEdit=onEdit;indexElements();setBackgroundColor(0xffeee9dd);setLayerType(View.LAYER_TYPE_HARDWARE,null);
+        super(c);pattern=p;this.onEdit=onEdit;int tm=c.getSharedPreferences("ui",Context.MODE_PRIVATE).getInt("theme",0);boolean sd=(c.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;dark=tm==2||(tm==0&&sd);indexElements();setBackgroundColor(dark?0xff111815:0xffeee9dd);setLayerType(View.LAYER_TYPE_HARDWARE,null);
         symbols=new String[p.colors.length];for(int i=0;i<symbols.length;i++)symbols[i]=p.symbol(i);
         overview=Bitmap.createBitmap(p.w,p.h,Bitmap.Config.ARGB_8888);int[] px=new int[p.cells.length];
-        for(int i=0;i<px.length;i++)px[i]=p.cells[i]<0?0xfffffdf7:p.colors[p.cells[i]];overview.setPixels(px,0,p.w,0,0,p.w,p.h);
+        for(int i=0;i<px.length;i++)px[i]=p.cells[i]<0?(dark?0xff1b2421:0xfffffdf7):p.colors[p.cells[i]];overview.setPixels(px,0,p.w,0,0,p.w,p.h);
         if(!p.elements.isEmpty()){Canvas oc=new Canvas(overview);Paint op=new Paint();for(Pattern.Element e:p.elements){op.setColor(p.colors[e.color]);op.setStrokeWidth(.35f);if(e.line())oc.drawLine(e.x,e.y,e.x2,e.y2,op);else oc.drawRect(e.x,e.y,e.x+e.size(),e.y+e.size(),op);}}
         zoom=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d){
@@ -65,7 +66,7 @@ final class GridView extends View {
         super.onDraw(c);
         int x0=Math.max(0,(int)Math.floor(-ox/cell)),y0=Math.max(0,(int)Math.floor(-oy/cell));
         int x1=Math.min(pattern.w,(int)Math.ceil((getWidth()-ox)/cell)),y1=Math.min(pattern.h,(int)Math.ceil((getHeight()-oy)/cell));
-        paint.setStyle(Paint.Style.FILL);paint.setColor(0xfffffdf7);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(dark?0xff1b2421:0xfffffdf7);
         c.drawRect(ox,oy,ox+pattern.w*cell,oy+pattern.h*cell,paint);
         if(cell<5){
             paint.setFilterBitmap(false);c.drawBitmap(overview,null,new RectF(ox,oy,ox+pattern.w*cell,oy+pattern.h*cell),paint);
@@ -76,7 +77,7 @@ final class GridView extends View {
             float l=ox+x*cell,t=oy+y*cell,r=l+cell,b=t+cell;
             boolean done=pattern.done.get(k),muted=filter>=0&&i!=filter;
             int color=pattern.colors[i];
-            paint.setColor(done?0xffe0e3dc:muted?0xfff4f1e9:display==1?0xfffcfaf4:color);
+            paint.setColor(done?(dark?0xff31413b:0xffe0e3dc):muted?(dark?0xff202b27:0xfff4f1e9):display==1?(dark?0xff17201d:0xfffcfaf4):color);
             c.drawRect(l,t,r,b,paint);
             if(cell>=12&&!muted){
                 paint.setColor(done?0xff6c8b7d:display==1?0xff252d29:contrast(color));

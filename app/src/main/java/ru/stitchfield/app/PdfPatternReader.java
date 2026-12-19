@@ -19,8 +19,9 @@ final class PdfPatternReader {
         final ArrayList<Page> pages=new ArrayList<>();Page page;
         Collector() throws IOException {setSortByPosition(true);}
         @Override protected void startPage(PDPage p){page=new Page();pages.add(page);}
-        @Override protected void writeString(String text,List<TextPosition> ps){
+        @Override protected void writeString(String text,List<TextPosition> ps) throws IOException {
             for(TextPosition p:ps){String s=p.getUnicode();if(s!=null)for(int i=0;i<s.length();i++){String c=s.substring(i,i+1);if(!Character.isWhitespace(c.charAt(0)))page.glyphs.add(new G(c,p.getXDirAdj(),p.getYDirAdj()));}}
+            super.writeString(text,ps);
         }
     }
     static Pattern read(android.content.Context context,InputStream input,String filename)throws Exception{
