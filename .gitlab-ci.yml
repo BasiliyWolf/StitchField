@@ -1,0 +1,32 @@
+image: gradle:8.9-jdk17
+
+stages:
+  - build
+
+variables:
+  ANDROID_HOME: "${CI_PROJECT_DIR}/.android-sdk"
+  ANDROID_SDK_ROOT: "${CI_PROJECT_DIR}/.android-sdk"
+  GRADLE_USER_HOME: "${CI_PROJECT_DIR}/.gradle-ci"
+
+cache:
+  key: android-api35-gradle89-v1
+  paths:
+    - .android-sdk/
+    - .gradle-ci/caches/
+    - .gradle-ci/wrapper/
+
+android_apk:
+  stage: build
+  before_script:
+    - bash ci/install-sdk.sh
+    - mkdir -p "$HOME/.android"
+    - if [ -n "${ANDROID_DEBUG_KEYSTORE_B64:-}" ]; then printf "%s" "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"; fi
+  script:
+    - gradle --no-daemon --stacktrace :app:assembleDebug
+    - mkdir -p dist
+    - cp app/build/outputs/apk/debug/app-debug.apk dist/StitchField-0.1.0-debug.apk
+  artifacts:
+    name: "StitchField-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - dist/*.apk
+    expire_in: 30 days

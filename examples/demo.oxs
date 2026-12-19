@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<chart>
+  <properties chartwidth="8" chartheight="8" charttitle="Пробная схема" palettecount="2"/>
+  <palette>
+    <palette_item index="0" number="Fabric" color="F6F1E8"/>
+    <palette_item index="1" number="DEMO 01" name="Зелёный" color="2A665B"/>
+    <palette_item index="2" number="DEMO 02" name="Золотистый" color="D5AB71"/>
+  </palette>
+  <fullstitches>
+    <stitch x="3" y="1" palindex="1"/>
+    <stitch x="4" y="1" palindex="1"/>
+    <stitch x="2" y="2" palindex="1"/>
+    <stitch x="3" y="2" palindex="2" marked="true"/>
+    <stitch x="4" y="2" palindex="2"/>
+    <stitch x="5" y="2" palindex="1"/>
+    <stitch x="3" y="3" palindex="1"/>
+    <stitch x="4" y="3" palindex="1"/>
+    <stitch x="3" y="4" palindex="1"/>
+    <stitch x="3" y="5" palindex="1"/>
+  </fullstitches>
+  <backstitches/>
+</chart>
