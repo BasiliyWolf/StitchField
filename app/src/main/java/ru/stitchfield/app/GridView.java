@@ -46,18 +46,7 @@ final class GridView extends View {
         paint.setStyle(Paint.Style.FILL);paint.setColor(0xfffffdf7);
         c.drawRect(ox,oy,ox+pattern.w*cell,oy+pattern.h*cell,paint);
         for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
-            if(!pattern.elements.isEmpty()){
-            float tx=(xx-ox)/cell,ty=(yy-oy)/cell;
-            ArrayList<Integer> choices=index.get(y*pattern.w+x);if(choices==null)return;
-            int best=-1;float distance=.8f;boolean value=mode==1;
-            for(int n:choices){
-                Pattern.Element e=pattern.elements.get(n);int k=pattern.cells.length+n;
-                if((filter>=0&&e.color!=filter)||pattern.done.get(k)==value)continue;
-                float ds=e.distance(tx,ty);if(ds<distance){distance=ds;best=k;}
-            }
-            if(best>=0){if(!editing){snapshot();editing=true;}pattern.done.set(best,value);invalidate();}return;
-        }
-        int k=y*pattern.w+x,i=pattern.cells[k];if(i<0)continue;
+            int k=y*pattern.w+x,i=pattern.cells[k];if(i<0)continue;
             float l=ox+x*cell,t=oy+y*cell,r=l+cell,b=t+cell;
             boolean done=pattern.done.get(k),muted=filter>=0&&i!=filter;
             int color=pattern.colors[i];
