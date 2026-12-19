@@ -127,32 +127,13 @@ public class MainActivity extends Activity {
         handler.postDelayed(pending,350);
     }
     void actions(){new AlertDialog.Builder(this).setTitle(current.name).setItems(new String[]{"Экспорт проекта с прогрессом","Сбросить прогресс"},(d,i)->{if(i==0)export();else new AlertDialog.Builder(this).setTitle("Сбросить все отметки?").setPositiveButton("Сбросить",(a,b)->{grid.snapshot();current.done.clear();grid.invalidate();setProgress();scheduleSave();}).setNegativeButton("Отмена",null).show();}).show();}
-    File sagaKey(){return new File(getFilesDir(),"saga-local.key");}
     void importSaga(Uri uri){
-        if(!sagaKey().isFile()){
-            pendingSaga=uri;
-            new AlertDialog.Builder(this).setTitle("Поддержка SAGA")
-                .setMessage("Для первого импорта выберите файл saga-compatibility.key. Старое приложение и APK не нужны. Ключ хранится только на устройстве.")
-                .setPositiveButton("Выбрать ключ",(d,w)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAGA_KEY);})
-                .setNegativeButton("Отмена",null).show();return;
-        }
         ProgressDialog dialog=ProgressDialog.show(this,"Импорт SAGA","Чтение оригинальной схемы…",true,false);
         new Thread(()->{try{
-            byte[] key;try(InputStream in=new FileInputStream(sagaKey())){key=read(in,48);}
-            List<Pattern> loaded;try(InputStream in=getContentResolver().openInputStream(uri)){loaded=SagaReader.read(in,name(uri),key);}
+            List<Pattern> loaded;
+            try(InputStream in=getContentResolver().openInputStream(uri)){loaded=SagaReader.read(in,name(uri),SagaReader.builtInKey());}
             runOnUiThread(()->{dialog.dismiss();for(Pattern p:loaded){patterns.add(p);save(p);}editor(loaded.get(0));});
         }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка SAGA: "+e.getMessage());});}}).start();
-    }
-    void configureSaga(Uri uri){
-        ProgressDialog dialog=ProgressDialog.show(this,"Совместимость SAGA","Проверка ключа…",true,false);
-        new Thread(()->{try{
-            byte[] key;try(InputStream in=getContentResolver().openInputStream(uri)){key=read(in,48);}
-            if(key.length!=48)throw new IOException("Ключ должен содержать 48 байт");
-            byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(key);StringBuilder hex=new StringBuilder();for(byte b:hash)hex.append(String.format(Locale.ROOT,"%02X",b&255));
-            if(!hex.toString().equals("4A07E0E6E299EAC3CF197F9CB9039EC846EBA47BD0E915EC7BD4FE0C970CB3B8"))throw new IOException("Некорректный ключ совместимости SAGA");
-            try(FileOutputStream out=new FileOutputStream(sagaKey())){out.write(key);out.getFD().sync();}
-            runOnUiThread(()->{dialog.dismiss();if(pendingSaga!=null){Uri original=pendingSaga;pendingSaga=null;importSaga(original);}else toast("SAGA настроена");});
-        }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка ключа: "+e.getMessage());});}}).start();
     }
     void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,OPEN);}
     String name(Uri u){try(Cursor c=getContentResolver().query(u,null,null,null,null)){if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(i>=0)return c.getString(i);}}catch(Exception ignored){}return "Схема";}
@@ -163,7 +144,6 @@ public class MainActivity extends Activity {
         if(request==EXPORT&&current!=null){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");out.write(current.json().toString().getBytes(StandardCharsets.UTF_8));toast("Проект сохранён");}catch(Exception e){toast("Ошибка экспорта: "+e.getMessage());}return;}
         if(request!=OPEN)return;
         String n=name(uri),lower=n.toLowerCase(Locale.ROOT);
-        if(lower.endsWith(".key")){configureSaga(uri);return;}
         if(lower.endsWith(".saga")){importSaga(uri);return;}
         if(lower.endsWith(".xsd")||lower.endsWith(".pat")||lower.endsWith(".pdf")){toast("Импорт этого формата ещё не реализован");return;}
         try{
