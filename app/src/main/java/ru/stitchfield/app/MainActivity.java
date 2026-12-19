@@ -73,10 +73,9 @@ public class MainActivity extends Activity {
         if(current!=null)save(current);current=null;grid=null;base();
         libraryCards.clear();
         LinearLayout head=col();pad(head,20,15);
-        LinearLayout titleRow=row();LinearLayout titles=col();titles.addView(text("StitchField",30,INK,true));titles.addView(text("Мои схемы",16,MUTED,false));titleRow.addView(titles,new LinearLayout.LayoutParams(0,-2,1));titleRow.addView(iconButton(R.drawable.ic_settings,"Настройки",this::settings),new LinearLayout.LayoutParams(dp(48),dp(48)));head.addView(titleRow);gap(head,12);
+        LinearLayout titles=col();titles.addView(text("StitchField",30,INK,true));titles.addView(text("Мои схемы",16,MUTED,false));head.addView(titles);gap(head,12);
         EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Найти вышивку");search.setTextSize(15);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_search,0,0,0);search.setCompoundDrawablePadding(dp(10));search.setPadding(dp(14),0,dp(14),0);search.setBackground(bg(WHITE,14));head.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));gap(head,10);
-        TextView importButton=chip("Импортировать схему",true,this::pick);importButton.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_add,0,0,0);importButton.setCompoundDrawablePadding(dp(8));head.addView(importButton);root.addView(head);
-        LinearLayout scanBar=row();pad(scanBar,20,0);scanBar.addView(chip("⌕  Автопоиск схем",false,this::pickScanFolder),new LinearLayout.LayoutParams(-1,-2));root.addView(scanBar);
+        root.addView(head);
         ScrollView scroll=new ScrollView(this);LinearLayout items=col();pad(items,16,6);scroll.addView(items);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         for(Pattern p:patterns){
             LinearLayout card=row();pad(card,12,12);card.setBackground(bg(WHITE,16));
@@ -93,8 +92,11 @@ public class MainActivity extends Activity {
         search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){String q=s.toString().trim().toLowerCase(Locale.ROOT);for(View v:libraryCards)v.setVisibility(q.isEmpty()||String.valueOf(v.getTag()).contains(q)?View.VISIBLE:View.GONE);}public void afterTextChanged(android.text.Editable e){}});
         LinearLayout nav=row();nav.setBackground(bg(WHITE,18));nav.setPadding(dp(8),dp(6),dp(8),dp(6));
         nav.addView(navItem(R.drawable.ic_library,"Схемы",true,this::library),new LinearLayout.LayoutParams(0,dp(58),1));
-        nav.addView(navItem(R.drawable.ic_add,"Импорт",false,this::pick),new LinearLayout.LayoutParams(0,dp(58),1));
+        nav.addView(navItem(R.drawable.ic_add,"Импорт",false,this::showImportMenu),new LinearLayout.LayoutParams(0,dp(58),1));
         nav.addView(navItem(R.drawable.ic_settings,"Настройки",false,this::settings),new LinearLayout.LayoutParams(0,dp(58),1));root.addView(nav);
+    }
+    void showImportMenu(){
+        new AlertDialog.Builder(this).setTitle("Добавить схему").setItems(new String[]{"Выбрать файл","Автопоиск в папке"},(d,which)->{if(which==0)pick();else pickScanFolder();}).setNegativeButton("Отмена",null).show();
     }
     View navItem(int icon,String label,boolean active,Runnable action){
         LinearLayout box=col();box.setGravity(Gravity.CENTER);ImageView image=new ImageView(this);image.setImageResource(icon);image.setColorFilter(active?GREEN:MUTED);box.addView(image,new LinearLayout.LayoutParams(dp(24),dp(24)));TextView caption=text(label,12,active?GREEN:MUTED,active);caption.setGravity(Gravity.CENTER);box.addView(caption);box.setContentDescription(label);box.setOnClickListener(v->action.run());return box;
@@ -139,12 +141,12 @@ public class MainActivity extends Activity {
         root=col();root.setBackgroundColor(BG);screen.addView(root,new FrameLayout.LayoutParams(-1,-1));
 
         LinearLayout head=row();pad(head,10,8);
-        head.addView(chip("‹",false,this::library));
+        head.addView(iconButton(R.drawable.ic_back,"Назад",this::library),new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout caption=col();caption.setPadding(dp(10),0,dp(6),0);
         TextView title=text(p.name,17,INK,true);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);caption.addView(title);
         progress=text("",12,GREEN,true);caption.addView(progress);setProgress();head.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
-        TextView pan=chip("✋",false,()->{});head.addView(pan);
-        head.addView(chip("⋯",false,this::actions));root.addView(head);
+        ImageButton pan=iconButton(R.drawable.ic_pan,"Перемещение",()->{});head.addView(pan,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        head.addView(iconButton(R.drawable.ic_more,"Меню",this::actions),new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(head);
 
         grid=new GridView(this,p,()->{setProgress();scheduleSave();});grid.mode=1;
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
@@ -154,19 +156,19 @@ public class MainActivity extends Activity {
         controls.addView(chip("＋",false,()->grid.magnify(1.25f)));
         controls.addView(chip("⛶  Вписать",false,grid::fit));
         TextView display=chip("◉  Цвет",false,()->{});display.setOnClickListener(v->{grid.display=1-grid.display;display.setText(grid.display==0?"◉  Цвет":"✣  Знаки");grid.invalidate();});controls.addView(display,new LinearLayout.LayoutParams(0,-2,1));
-        controls.addView(chip("↶",false,grid::undo));root.addView(controls);
+        controls.addView(iconButton(R.drawable.ic_undo,"Отменить",grid::undo),new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(controls);
 
         HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.setBackgroundColor(WHITE);
         palette=row();pad(palette,8,7);hs.addView(palette);root.addView(hs);
 
-        TextView stitch=chip("✚  Вышивать",true,()->{});stitch.setTextSize(15);stitch.setElevation(dp(10));stitch.setPadding(dp(18),dp(13),dp(18),dp(13));
-        FrameLayout.LayoutParams floating=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);floating.setMargins(dp(14),dp(14),dp(14),dp(116));screen.addView(stitch,floating);
+        TextView stitch=chip("＋  Вышивать",true,()->{});stitch.setTextSize(15);stitch.setElevation(dp(12));stitch.setBackground(bg(GREEN,24));stitch.setPadding(dp(22),0,dp(22),0);
+        FrameLayout.LayoutParams floating=new FrameLayout.LayoutParams(-2,dp(56),Gravity.END|Gravity.BOTTOM);floating.setMargins(dp(16),dp(16),dp(16),dp(128));screen.addView(stitch,floating);
         stitch.setOnClickListener(v->{
-            if(grid.mode==1){grid.mode=2;stitch.setText("−  Снять");stitch.setBackground(bg(0xffa74d49,18));}
-            else{grid.mode=1;stitch.setText("✚  Вышивать");stitch.setBackground(bg(GREEN,18));}
+            if(grid.mode==1){grid.mode=2;stitch.setText("−  Снять");stitch.setBackground(bg(0xffa74d49,24));}
+            else{grid.mode=1;stitch.setText("＋  Вышивать");stitch.setBackground(bg(GREEN,24));}
         });
-        pan.setOnClickListener(v->{grid.mode=0;stitch.setText("✚  Вышивать");stitch.setBackground(bg(SOFT,18));stitch.setTextColor(INK);});
-        stitch.setOnLongClickListener(v->{grid.mode=1;stitch.setText("✚  Вышивать");stitch.setBackground(bg(GREEN,18));stitch.setTextColor(WHITE);return true;});
+        pan.setOnClickListener(v->{grid.mode=0;stitch.setText("＋  Вышивать");stitch.setBackground(bg(SOFT,24));stitch.setTextColor(INK);});
+        stitch.setOnLongClickListener(v->{grid.mode=1;stitch.setText("＋  Вышивать");stitch.setBackground(bg(GREEN,24));stitch.setTextColor(WHITE);return true;});
         refreshPalette();
     }
     void refreshPalette(){
