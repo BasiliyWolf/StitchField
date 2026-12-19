@@ -17,7 +17,8 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     static final int BG=0xfff6f1e8,INK=0xff243c35,GREEN=0xff2a665b,SOFT=0xffe5ece3,WHITE=0xfffffdf8,MUTED=0xff68776d;
-    static final int OPEN=10,EXPORT=11;
+    static final int OPEN=10,EXPORT=11,SAGA_KEY=12;
+    Uri pendingSaga;
     final ArrayList<Pattern> patterns=new ArrayList<>();
     Pattern current; GridView grid; LinearLayout root,palette; TextView progress;
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -73,7 +74,12 @@ public class MainActivity extends Activity {
     Bitmap preview(Pattern p){
         Bitmap b=Bitmap.createBitmap(p.w,p.h,Bitmap.Config.ARGB_8888);int[] pixels=new int[p.cells.length];
         for(int i=0;i<pixels.length;i++)pixels[i]=p.cells[i]<0?WHITE:p.colors[p.cells[i]];
-        b.setPixels(pixels,0,p.w,0,0,p.w,p.h);return b;
+        b.setPixels(pixels,0,p.w,0,0,p.w,p.h);
+        if(!p.elements.isEmpty()){
+            Canvas c=new Canvas(b);Paint paint=new Paint();
+            for(Pattern.Element e:p.elements){paint.setColor(p.colors[e.color]);paint.setStrokeWidth(.6f);if(e.line())c.drawLine(e.x,e.y,e.x2,e.y2,paint);else c.drawRect(e.x,e.y,e.x+e.size(),e.y+e.size(),paint);}
+        }
+        return b;
     }
     int percent(Pattern p){int n=p.active();return n==0?0:(int)(p.completed()*100L/n);}
     void rename(Pattern p){
@@ -121,14 +127,40 @@ public class MainActivity extends Activity {
         handler.postDelayed(pending,350);
     }
     void actions(){new AlertDialog.Builder(this).setTitle(current.name).setItems(new String[]{"Экспорт проекта с прогрессом","Сбросить прогресс"},(d,i)->{if(i==0)export();else new AlertDialog.Builder(this).setTitle("Сбросить все отметки?").setPositiveButton("Сбросить",(a,b)->{grid.snapshot();current.done.clear();grid.invalidate();setProgress();scheduleSave();}).setNegativeButton("Отмена",null).show();}).show();}
+    File sagaKey(){return new File(getFilesDir(),"saga-local.key");}
+    void importSaga(Uri uri){
+        if(!sagaKey().isFile()){
+            pendingSaga=uri;
+            new AlertDialog.Builder(this).setTitle("Поддержка SAGA")
+                .setMessage("Для первого импорта выберите исходный APK Cross Stitch Saga 4.0.9.1. После этого .saga открываются напрямую и автономно. APK и ключ не отправляются в сеть.")
+                .setPositiveButton("Выбрать APK",(d,w)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAGA_KEY);})
+                .setNegativeButton("Отмена",null).show();return;
+        }
+        ProgressDialog dialog=ProgressDialog.show(this,"Импорт SAGA","Чтение оригинальной схемы…",true,false);
+        new Thread(()->{try{
+            byte[] key;try(InputStream in=new FileInputStream(sagaKey())){key=read(in,48);}
+            List<Pattern> loaded;try(InputStream in=getContentResolver().openInputStream(uri)){loaded=SagaReader.read(in,name(uri),key);}
+            runOnUiThread(()->{dialog.dismiss();for(Pattern p:loaded){patterns.add(p);save(p);}editor(loaded.get(0));});
+        }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка SAGA: "+e.getMessage());});}}).start();
+    }
+    void configureSaga(Uri uri){
+        ProgressDialog dialog=ProgressDialog.show(this,"Совместимость SAGA","Проверка локального APK…",true,false);
+        new Thread(()->{try{
+            byte[] key;try(InputStream in=getContentResolver().openInputStream(uri)){key=SagaReader.readKey(in);}
+            try(FileOutputStream out=new FileOutputStream(sagaKey())){out.write(key);out.getFD().sync();}
+            runOnUiThread(()->{dialog.dismiss();if(pendingSaga!=null){Uri original=pendingSaga;pendingSaga=null;importSaga(original);}else toast("SAGA настроена");});
+        }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка APK: "+e.getMessage());});}}).start();
+    }
     void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,OPEN);}
     String name(Uri u){try(Cursor c=getContentResolver().query(u,null,null,null,null)){if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(i>=0)return c.getString(i);}}catch(Exception ignored){}return "Схема";}
     void export(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,current.name+".stitchfield.json");startActivityForResult(i,EXPORT);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();
+        if(request==SAGA_KEY){configureSaga(uri);return;}
         if(request==EXPORT&&current!=null){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");out.write(current.json().toString().getBytes(StandardCharsets.UTF_8));toast("Проект сохранён");}catch(Exception e){toast("Ошибка экспорта: "+e.getMessage());}return;}
         if(request!=OPEN)return;
         String n=name(uri),lower=n.toLowerCase(Locale.ROOT);
+        if(lower.endsWith(".saga")){importSaga(uri);return;}
         if(lower.endsWith(".xsd")||lower.endsWith(".pat")||lower.endsWith(".pdf")){toast("Импорт этого формата ещё не реализован");return;}
         try{
             Pattern p;
