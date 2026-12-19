@@ -198,6 +198,13 @@ public class MainActivity extends Activity {
             });
         }).start();
     }
+    void importPdf(Uri uri,String filename){
+        ProgressDialog dialog=ProgressDialog.show(this,"Импорт PDF","Распознавание сетки и символов…",true,false);
+        new Thread(()->{try{
+            Pattern p;try(InputStream in=getContentResolver().openInputStream(uri)){p=PdfPatternReader.read(this,in,filename);}
+            runOnUiThread(()->{dialog.dismiss();patterns.add(p);save(p);editor(p);});
+        }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка PDF: "+e.getMessage());});}}).start();
+    }
     void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,OPEN);}
     String name(Uri u){try(Cursor c=getContentResolver().query(u,null,null,null,null)){if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(i>=0)return c.getString(i);}}catch(Exception ignored){}return "Схема";}
     void export(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,current.name+".stitchfield.json");startActivityForResult(i,EXPORT);}
@@ -218,7 +225,8 @@ public class MainActivity extends Activity {
         if(request!=OPEN)return;
         String n=name(uri),lower=n.toLowerCase(Locale.ROOT);
         if(lower.endsWith(".saga")){importSaga(uri);return;}
-        if(lower.endsWith(".xsd")||lower.endsWith(".pat")||lower.endsWith(".pdf")){toast("Импорт этого формата ещё не реализован");return;}
+        if(lower.endsWith(".pdf")){importPdf(uri,n);return;}
+        if(lower.endsWith(".xsd")||lower.endsWith(".pat")){toast("Импорт этого формата ещё не реализован");return;}
         try{
             Pattern p;
             if(lower.endsWith(".oxs")){ try(InputStream in=getContentResolver().openInputStream(uri)){p=OxsReader.read(in,n);} }else if(lower.endsWith(".json")||lower.endsWith(".stitchfield")){
@@ -241,3 +249,4 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed(){if(current!=null)library();else super.onBackPressed();}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 }
+
