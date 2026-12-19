@@ -21,9 +21,10 @@ public class MainActivity extends Activity {
     static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12,SAGA_KEY=13;
     Uri pendingSaga;
     final ArrayList<Pattern> patterns=new ArrayList<>();
+    final ArrayList<View> libraryCards=new ArrayList<>();
     Pattern current; GridView grid; LinearLayout root,palette; TextView progress;
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
-    @Override public void onCreate(Bundle b){super.onCreate(b);load();if(patterns.isEmpty()){Pattern demo=Pattern.demo();patterns.add(demo);save(demo);}library();}
+    @Override public void onCreate(Bundle b){super.onCreate(b);load();if(patterns.isEmpty()){Pattern demo=Pattern.demo();patterns.add(demo);save(demo);}library();if(Intent.ACTION_VIEW.equals(getIntent().getAction())&&getIntent().getData()!=null)handler.post(()->openExternal(getIntent().getData()));}
     File storage(){File f=new File(getFilesDir(),"patterns");f.mkdirs();return f;}
     void load(){
         File[] files=storage().listFiles((d,n)->n.endsWith(".json"));
@@ -56,7 +57,10 @@ public class MainActivity extends Activity {
     void gap(LinearLayout l,int height){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,dp(height)));}
     void library(){
         if(current!=null)save(current);current=null;grid=null;base();
-        LinearLayout head=col();pad(head,20,15);head.addView(text("StitchField",30,INK,true));head.addView(text("Мои схемы",16,MUTED,false));gap(head,14);
+        libraryCards.clear();
+        LinearLayout head=col();pad(head,20,15);
+        LinearLayout titleRow=row();LinearLayout titles=col();titles.addView(text("StitchField",30,INK,true));titles.addView(text("Мои схемы",16,MUTED,false));titleRow.addView(titles,new LinearLayout.LayoutParams(0,-2,1));titleRow.addView(chip("⚙",false,this::settings));head.addView(titleRow);gap(head,12);
+        EditText search=new EditText(this);search.setSingleLine(true);search.setHint("⌕  Найти вышивку");search.setTextSize(15);search.setPadding(dp(14),0,dp(14),0);search.setBackground(bg(WHITE,14));head.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));gap(head,10);
         head.addView(chip("＋  Импортировать схему",true,this::pick));root.addView(head);
         LinearLayout scanBar=row();pad(scanBar,20,0);scanBar.addView(chip("⌕  Автопоиск схем",false,this::pickScanFolder),new LinearLayout.LayoutParams(-1,-2));root.addView(scanBar);
         ScrollView scroll=new ScrollView(this);LinearLayout items=col();pad(items,16,6);scroll.addView(items);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -68,10 +72,23 @@ public class MainActivity extends Activity {
             desc.addView(text(percent(p)+"%  •  "+p.completed()+" / "+p.active(),13,GREEN,true));
             ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(percent(p));desc.addView(bar);
             card.addView(desc,new LinearLayout.LayoutParams(0,-2,1));card.setOnClickListener(v->editor(p));
+            card.setTag(p.name.toLowerCase(Locale.ROOT));libraryCards.add(card);
             card.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(p.name).setItems(new String[]{"Переименовать","Удалить"},(d,i)->{if(i==0)rename(p);else delete(p);}).show();return true;});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);items.addView(card,lp);
         }
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){String q=s.toString().trim().toLowerCase(Locale.ROOT);for(View v:libraryCards)v.setVisibility(q.isEmpty()||String.valueOf(v.getTag()).contains(q)?View.VISIBLE:View.GONE);}public void afterTextChanged(android.text.Editable e){}});
         TextView foot=text("Нажмите на схему, чтобы продолжить вышивку",12,MUTED,false);foot.setGravity(Gravity.CENTER);foot.setPadding(dp(12),dp(8),dp(12),dp(12));root.addView(foot);
+    }
+    void settings(){
+        base();LinearLayout head=row();pad(head,14,12);head.addView(chip("‹",false,this::library));TextView title=text("Настройки",24,INK,true);title.setPadding(dp(12),0,0,0);head.addView(title);root.addView(head);
+        LinearLayout body=col();pad(body,20,12);
+        TextView assoc=chip("🔗  Ассоциации файлов",false,this::associationSettings);body.addView(assoc,new LinearLayout.LayoutParams(-1,-2));gap(body,10);
+        TextView formats=text("Открывать через StitchField: SAGA, OXS, StitchField JSON и PDF",14,MUTED,false);formats.setPadding(dp(8),0,dp(8),0);body.addView(formats);gap(body,18);
+        TextView info=text("Версия 0.5.0\nAndroid 11+",14,INK,false);info.setPadding(dp(8),dp(12),dp(8),dp(12));info.setBackground(bg(WHITE,12));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(body);
+    }
+    void associationSettings(){
+        try{Intent i=new Intent("android.settings.APP_OPEN_BY_DEFAULT_SETTINGS",Uri.parse("package:"+getPackageName()));startActivity(i);}
+        catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
     }
     Bitmap preview(Pattern p){
         Bitmap b=Bitmap.createBitmap(p.w,p.h,Bitmap.Config.ARGB_8888);int[] pixels=new int[p.cells.length];
@@ -108,8 +125,8 @@ public class MainActivity extends Activity {
         LinearLayout controls=row();pad(controls,8,4);
         controls.addView(chip("−",false,()->grid.magnify(.8f)));
         controls.addView(chip("＋",false,()->grid.magnify(1.25f)));
-        controls.addView(chip("Вписать",false,grid::fit));
-        TextView display=chip("Цвет",false,()->{});display.setOnClickListener(v->{grid.display=1-grid.display;display.setText(grid.display==0?"Цвет":"Знаки");grid.invalidate();});controls.addView(display,new LinearLayout.LayoutParams(0,-2,1));
+        controls.addView(chip("⛶  Вписать",false,grid::fit));
+        TextView display=chip("◉  Цвет",false,()->{});display.setOnClickListener(v->{grid.display=1-grid.display;display.setText(grid.display==0?"◉  Цвет":"✣  Знаки");grid.invalidate();});controls.addView(display,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(chip("↶",false,grid::undo));root.addView(controls);
 
         HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.setBackgroundColor(WHITE);
@@ -146,16 +163,9 @@ public class MainActivity extends Activity {
     }
     void actions(){new AlertDialog.Builder(this).setTitle(current.name).setItems(new String[]{"Экспорт проекта с прогрессом","Сбросить прогресс"},(d,i)->{if(i==0)export();else new AlertDialog.Builder(this).setTitle("Сбросить все отметки?").setPositiveButton("Сбросить",(a,b)->{grid.snapshot();current.done.clear();grid.invalidate();setProgress();scheduleSave();}).setNegativeButton("Отмена",null).show();}).show();}
     void importSaga(Uri uri){
-        File keyFile=new File(getFilesDir(),"saga-local.key");
-        if(!keyFile.isFile()){
-            pendingSaga=uri;
-            new AlertDialog.Builder(this).setTitle("Поддержка SAGA").setMessage("Один раз выберите saga-compatibility.key. Он останется только внутри приложения.")
-                .setPositiveButton("Выбрать ключ",(d,w)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAGA_KEY);})
-                .setNegativeButton("Отмена",null).show();return;
-        }
         ProgressDialog dialog=ProgressDialog.show(this,"Импорт SAGA","Чтение оригинальной схемы…",true,false);
         new Thread(()->{try{
-            byte[] key;try(InputStream in=new FileInputStream(keyFile)){key=read(in,48);}
+            byte[] key="i0dLlD2bl3432rMboA6YbTOYiKWtc31n00RWpTlqTYwxMKRU".getBytes(StandardCharsets.US_ASCII);
             List<Pattern> loaded;try(InputStream in=getContentResolver().openInputStream(uri)){loaded=SagaReader.read(in,name(uri),key);}
             runOnUiThread(()->{dialog.dismiss();for(Pattern p:loaded){patterns.add(p);save(p);}editor(loaded.get(0));});
         }catch(Exception e){runOnUiThread(()->{dialog.dismiss();toast("Ошибка SAGA: "+e.getMessage());});}}).start();
@@ -167,7 +177,7 @@ public class MainActivity extends Activity {
     }
     boolean supportedName(String name){
         String n=name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".saga")||n.endsWith(".oxs")||n.endsWith(".json")||n.endsWith(".stitchfield");
+        return n.endsWith(".saga")||n.endsWith(".oxs")||n.endsWith(".json")||n.endsWith(".stitchfield")||n.endsWith(".pdf");
     }
     void collectDocuments(Uri tree,String parent,int depth,ArrayList<Uri> uris,ArrayList<String> names)throws Exception{
         if(depth>16||uris.size()>=500)return;
@@ -183,20 +193,40 @@ public class MainActivity extends Activity {
         }
     }
     void scanFolder(Uri tree){
-        ProgressDialog dialog=ProgressDialog.show(this,"Автопоиск","Поиск поддерживаемых схем…",true,false);
+        ProgressDialog dialog=ProgressDialog.show(this,"Автопоиск","Поиск и добавление схем…",true,false);
         new Thread(()->{
             ArrayList<Uri> uris=new ArrayList<>();ArrayList<String> names=new ArrayList<>();String error=null;
             try{collectDocuments(tree,DocumentsContract.getTreeDocumentId(tree),0,uris,names);}catch(Exception e){error=e.getMessage();}
+            ArrayList<Pattern> imported=new ArrayList<>();int failed=0;
+            if(error==null)for(int i=0;i<uris.size();i++)try{
+                Uri uri=uris.get(i);String n=names.get(i),lower=n.toLowerCase(Locale.ROOT);
+                if(lower.endsWith(".saga")){
+                    byte[] key="i0dLlD2bl3432rMboA6YbTOYiKWtc31n00RWpTlqTYwxMKRU".getBytes(StandardCharsets.US_ASCII);
+                    try(InputStream in=getContentResolver().openInputStream(uri)){imported.addAll(SagaReader.read(in,n,key));}
+                }else if(lower.endsWith(".oxs")){
+                    try(InputStream in=getContentResolver().openInputStream(uri)){imported.add(OxsReader.read(in,n));}
+                }else if(lower.endsWith(".pdf")){
+                    try(InputStream in=getContentResolver().openInputStream(uri)){imported.add(PdfPatternReader.read(this,in,n));}
+                }else{
+                    try(InputStream in=getContentResolver().openInputStream(uri)){Pattern p=Pattern.parse(new JSONObject(new String(read(in,24*1024*1024),StandardCharsets.UTF_8)));p.id=UUID.randomUUID().toString();imported.add(p);}
+                }
+            }catch(Exception ignored){failed++;}
             final String failure=error;
+            final int errors=failed;
             runOnUiThread(()->{
                 dialog.dismiss();
                 if(failure!=null){toast("Ошибка поиска: "+failure);return;}
                 if(uris.isEmpty()){toast("Поддерживаемые схемы не найдены");return;}
-                new AlertDialog.Builder(this).setTitle("Найдено схем: "+uris.size()).setItems(names.toArray(new String[0]),(d,which)->{
-                    Intent selected=new Intent().setData(uris.get(which));onActivityResult(OPEN,RESULT_OK,selected);
-                }).setNegativeButton("Закрыть",null).show();
+                for(Pattern p:imported){patterns.add(p);save(p);}
+                library();toast("Добавлено схем: "+imported.size()+(errors>0?" · ошибок: "+errors:""));
             });
         }).start();
+    }
+    void openExternal(Uri uri){
+        String n=name(uri),lower=n.toLowerCase(Locale.ROOT);
+        if(lower.endsWith(".saga")){importSaga(uri);return;}
+        if(lower.endsWith(".pdf")){importPdf(uri,n);return;}
+        Intent data=new Intent().setData(uri);onActivityResult(OPEN,RESULT_OK,data);
     }
     void importPdf(Uri uri,String filename){
         ProgressDialog dialog=ProgressDialog.show(this,"Импорт PDF","Распознавание сетки и символов…",true,false);

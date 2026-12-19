@@ -12,6 +12,8 @@ final class GridView extends View {
     final ArrayDeque<BitSet> history=new ArrayDeque<>();
     float cell=18,ox=24,oy=24,lastX,lastY;
     int mode=0, filter=-1, display=0; // 0 move, 1 mark, 2 erase
+    final Bitmap overview;
+    final String[] symbols;
     boolean initialized=false, moved=false, multi=false, editing=false;
     Runnable onEdit;
     static final int TILE=8;
@@ -41,6 +43,10 @@ final class GridView extends View {
     }
     GridView(Context c,Pattern p,Runnable onEdit) {
         super(c);pattern=p;this.onEdit=onEdit;indexElements();setBackgroundColor(0xffeee9dd);setLayerType(View.LAYER_TYPE_HARDWARE,null);
+        symbols=new String[p.colors.length];for(int i=0;i<symbols.length;i++)symbols[i]=p.symbol(i);
+        overview=Bitmap.createBitmap(p.w,p.h,Bitmap.Config.ARGB_8888);int[] px=new int[p.cells.length];
+        for(int i=0;i<px.length;i++)px[i]=p.cells[i]<0?0xfffffdf7:p.colors[p.cells[i]];overview.setPixels(px,0,p.w,0,0,p.w,p.h);
+        if(!p.elements.isEmpty()){Canvas oc=new Canvas(overview);Paint op=new Paint();for(Pattern.Element e:p.elements){op.setColor(p.colors[e.color]);op.setStrokeWidth(.35f);if(e.line())oc.drawLine(e.x,e.y,e.x2,e.y2,op);else oc.drawRect(e.x,e.y,e.x+e.size(),e.y+e.size(),op);}}
         zoom=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d){
                 float prev=cell;cell=Math.max(3,Math.min(140,cell*d.getScaleFactor()));
@@ -61,6 +67,10 @@ final class GridView extends View {
         int x1=Math.min(pattern.w,(int)Math.ceil((getWidth()-ox)/cell)),y1=Math.min(pattern.h,(int)Math.ceil((getHeight()-oy)/cell));
         paint.setStyle(Paint.Style.FILL);paint.setColor(0xfffffdf7);
         c.drawRect(ox,oy,ox+pattern.w*cell,oy+pattern.h*cell,paint);
+        if(cell<5){
+            paint.setFilterBitmap(false);c.drawBitmap(overview,null,new RectF(ox,oy,ox+pattern.w*cell,oy+pattern.h*cell),paint);
+            return;
+        }
         for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
             int k=y*pattern.w+x,i=pattern.cells[k];if(i<0)continue;
             float l=ox+x*cell,t=oy+y*cell,r=l+cell,b=t+cell;
@@ -71,7 +81,7 @@ final class GridView extends View {
             if(cell>=12&&!muted){
                 paint.setColor(done?0xff6c8b7d:display==1?0xff252d29:contrast(color));
                 paint.setTextSize(cell*.57f);paint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(done?"✓":pattern.symbol(i),(l+r)/2,(t+b)/2-(paint.ascent()+paint.descent())/2,paint);
+                c.drawText(done?"✓":symbols[i],(l+r)/2,(t+b)/2-(paint.ascent()+paint.descent())/2,paint);
             }
         }
         if(!pattern.elements.isEmpty()){
@@ -92,7 +102,7 @@ final class GridView extends View {
                         c.drawRect(l,t,r,b,paint);
                         if(cell>=12&&!muted){
                             paint.setColor(complete?0xff587a68:contrast(pattern.colors[e.color]));paint.setTextSize(cell*.55f);paint.setTextAlign(Paint.Align.CENTER);
-                            c.drawText(complete?"✓":pattern.symbol(e.color),(l+r)/2,(t+b)/2-(paint.ascent()+paint.descent())/2,paint);
+                            c.drawText(complete?"✓":symbols[e.color],(l+r)/2,(t+b)/2-(paint.ascent()+paint.descent())/2,paint);
                         }
                     }else{
                         if(display==1&&!complete&&!muted){paint.setColor(0xff263d36);}
@@ -157,3 +167,4 @@ final class GridView extends View {
     }
     @Override public boolean performClick(){super.performClick();return true;}
 }
+
