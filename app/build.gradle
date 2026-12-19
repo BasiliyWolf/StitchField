@@ -4,7 +4,7 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'ru.stitchfield.app'
-        minSdk 29
+        minSdk 30
         targetSdk 34
         versionCode 1
         versionName '0.1.0'
