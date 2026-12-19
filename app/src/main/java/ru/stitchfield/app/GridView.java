@@ -14,8 +14,17 @@ final class GridView extends View {
     int mode=0, filter=-1, display=0; // 0 move, 1 mark, 2 erase
     boolean initialized=false, moved=false, multi=false, editing=false;
     Runnable onEdit;
+    final HashMap<Integer,ArrayList<Integer>> index=new HashMap<>();
+    void indexElements(){
+        for(int i=0;i<pattern.elements.size();i++){
+            Pattern.Element e=pattern.elements.get(i);
+            int l=Math.max(0,(int)Math.floor(Math.min(e.x,e.x2)-1)),r=Math.min(pattern.w-1,(int)Math.ceil(Math.max(e.x,e.x2)+1));
+            int t=Math.max(0,(int)Math.floor(Math.min(e.y,e.y2)-1)),b=Math.min(pattern.h-1,(int)Math.ceil(Math.max(e.y,e.y2)+1));
+            for(int yy=t;yy<=b;yy++)for(int xx=l;xx<=r;xx++)index.computeIfAbsent(yy*pattern.w+xx,k->new ArrayList<>()).add(i);
+        }
+    }
     GridView(Context c,Pattern p,Runnable onEdit) {
-        super(c);pattern=p;this.onEdit=onEdit;setBackgroundColor(0xffeee9dd);
+        super(c);pattern=p;this.onEdit=onEdit;indexElements();setBackgroundColor(0xffeee9dd);
         zoom=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d){
                 float prev=cell;cell=Math.max(3,Math.min(140,cell*d.getScaleFactor()));
@@ -37,7 +46,18 @@ final class GridView extends View {
         paint.setStyle(Paint.Style.FILL);paint.setColor(0xfffffdf7);
         c.drawRect(ox,oy,ox+pattern.w*cell,oy+pattern.h*cell,paint);
         for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
-            int k=y*pattern.w+x,i=pattern.cells[k];if(i<0)continue;
+            if(!pattern.elements.isEmpty()){
+            float tx=(xx-ox)/cell,ty=(yy-oy)/cell;
+            ArrayList<Integer> choices=index.get(y*pattern.w+x);if(choices==null)return;
+            int best=-1;float distance=.8f;boolean value=mode==1;
+            for(int n:choices){
+                Pattern.Element e=pattern.elements.get(n);int k=pattern.cells.length+n;
+                if((filter>=0&&e.color!=filter)||pattern.done.get(k)==value)continue;
+                float ds=e.distance(tx,ty);if(ds<distance){distance=ds;best=k;}
+            }
+            if(best>=0){if(!editing){snapshot();editing=true;}pattern.done.set(best,value);invalidate();}return;
+        }
+        int k=y*pattern.w+x,i=pattern.cells[k];if(i<0)continue;
             float l=ox+x*cell,t=oy+y*cell,r=l+cell,b=t+cell;
             boolean done=pattern.done.get(k),muted=filter>=0&&i!=filter;
             int color=pattern.colors[i];
@@ -47,6 +67,36 @@ final class GridView extends View {
                 paint.setColor(done?0xff6c8b7d:display==1?0xff252d29:contrast(color));
                 paint.setTextSize(cell*.57f);paint.setTextAlign(Paint.Align.CENTER);
                 c.drawText(done?"✓":pattern.symbol(i),(l+r)/2,(t+b)/2-(paint.ascent()+paint.descent())/2,paint);
+            }
+        }
+        if(!pattern.elements.isEmpty()){
+            for(int pass=0;pass<2;pass++){
+                for(int i=0;i<pattern.elements.size();i++){
+                    Pattern.Element e=pattern.elements.get(i);
+                    if(e.line()!=(pass==1))continue;
+                    if(Math.max(e.x,e.x2)+1<x0||Math.min(e.x,e.x2)>x1||Math.max(e.y,e.y2)+1<y0||Math.min(e.y,e.y2)>y1)continue;
+                    boolean complete=pattern.done.get(pattern.cells.length+i),muted=filter>=0&&e.color!=filter;
+                    if(e.line()&&(muted||complete))paint.setColor(complete?0xffaebbb0:0x44727b71);
+                    else paint.setColor(complete?0xffd7ddd2:muted?0xffe8e4d9:pattern.colors[e.color]);
+                    float l=ox+e.x*cell,t=oy+e.y*cell,sz=e.size()*cell,r=l+sz,b=t+sz;
+                    paint.setStrokeWidth(Math.max(1,cell*(e.line()?.14f:.2f)));paint.setStrokeCap(Paint.Cap.ROUND);
+                    if(e.line()){
+                        c.drawLine(l,t,ox+e.x2*cell,oy+e.y2*cell,paint);
+                    }else if(e.type.equals("full_cross")&&display==0){
+                        c.drawRect(l,t,r,b,paint);
+                        if(cell>=12&&!muted){
+                            paint.setColor(complete?0xff587a68:contrast(pattern.colors[e.color]));paint.setTextSize(cell*.55f);paint.setTextAlign(Paint.Align.CENTER);
+                            c.drawText(complete?"✓":pattern.symbol(e.color),(l+r)/2,(t+b)/2-(paint.ascent()+paint.descent())/2,paint);
+                        }
+                    }else{
+                        if(display==1&&!complete&&!muted){paint.setColor(0xff263d36);}
+                        float inset=sz*.12f;
+                        if(e.type.equals("half_cross_right"))c.drawLine(l+inset,b-inset,r-inset,t+inset,paint);
+                        else if(e.type.equals("half_cross_left"))c.drawLine(l+inset,t+inset,r-inset,b-inset,paint);
+                        else if(e.type.equals("french")||e.type.equals("bead"))c.drawCircle((l+r)/2,(t+b)/2,sz*.25f,paint);
+                        else{c.drawLine(l+inset,t+inset,r-inset,b-inset,paint);c.drawLine(l+inset,b-inset,r-inset,t+inset,paint);}
+                    }
+                }
             }
         }
         if(cell>=5){
@@ -59,6 +109,17 @@ final class GridView extends View {
     void editAt(float xx,float yy){
         int x=(int)Math.floor((xx-ox)/cell),y=(int)Math.floor((yy-oy)/cell);
         if(x<0||y<0||x>=pattern.w||y>=pattern.h)return;
+        if(!pattern.elements.isEmpty()){
+            float tx=(xx-ox)/cell,ty=(yy-oy)/cell;
+            ArrayList<Integer> choices=index.get(y*pattern.w+x);if(choices==null)return;
+            int best=-1;float distance=.8f;boolean value=mode==1;
+            for(int n:choices){
+                Pattern.Element e=pattern.elements.get(n);int k=pattern.cells.length+n;
+                if((filter>=0&&e.color!=filter)||pattern.done.get(k)==value)continue;
+                float ds=e.distance(tx,ty);if(ds<distance){distance=ds;best=k;}
+            }
+            if(best>=0){if(!editing){snapshot();editing=true;}pattern.done.set(best,value);invalidate();}return;
+        }
         int k=y*pattern.w+x,i=pattern.cells[k];
         if(i<0||(filter>=0&&filter!=i))return;
         boolean value=mode==1;
