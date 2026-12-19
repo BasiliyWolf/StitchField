@@ -14,17 +14,33 @@ final class GridView extends View {
     int mode=0, filter=-1, display=0; // 0 move, 1 mark, 2 erase
     boolean initialized=false, moved=false, multi=false, editing=false;
     Runnable onEdit;
-    final HashMap<Integer,ArrayList<Integer>> index=new HashMap<>();
+    static final int TILE=8;
+    final HashMap<Integer,int[]> index=new HashMap<>();
+    int tileColumns;
     void indexElements(){
+        tileColumns=(pattern.w+TILE-1)/TILE;
+        HashMap<Integer,ArrayList<Integer>> building=new HashMap<>();
         for(int i=0;i<pattern.elements.size();i++){
             Pattern.Element e=pattern.elements.get(i);
-            int l=Math.max(0,(int)Math.floor(Math.min(e.x,e.x2)-1)),r=Math.min(pattern.w-1,(int)Math.ceil(Math.max(e.x,e.x2)+1));
-            int t=Math.max(0,(int)Math.floor(Math.min(e.y,e.y2)-1)),b=Math.min(pattern.h-1,(int)Math.ceil(Math.max(e.y,e.y2)+1));
-            for(int yy=t;yy<=b;yy++)for(int xx=l;xx<=r;xx++)index.computeIfAbsent(yy*pattern.w+xx,k->new ArrayList<>()).add(i);
+            int l=Math.max(0,(int)Math.floor(Math.min(e.x,e.x2)-1)/TILE),r=Math.min(tileColumns-1,(int)Math.ceil(Math.max(e.x,e.x2)+1)/TILE);
+            int rows=(pattern.h+TILE-1)/TILE;
+            int t=Math.max(0,(int)Math.floor(Math.min(e.y,e.y2)-1)/TILE),b=Math.min(rows-1,(int)Math.ceil(Math.max(e.y,e.y2)+1)/TILE);
+            for(int yy=t;yy<=b;yy++)for(int xx=l;xx<=r;xx++)building.computeIfAbsent(yy*tileColumns+xx,k->new ArrayList<>()).add(i);
+        }
+        for(Map.Entry<Integer,ArrayList<Integer>> entry:building.entrySet()){
+            ArrayList<Integer> src=entry.getValue();int[] values=new int[src.size()];for(int i=0;i<values.length;i++)values[i]=src.get(i);index.put(entry.getKey(),values);
         }
     }
+    BitSet visibleElements(int x0,int y0,int x1,int y1){
+        BitSet visible=new BitSet(pattern.elements.size());
+        int tx0=Math.max(0,x0/TILE),ty0=Math.max(0,y0/TILE),tx1=Math.min(tileColumns-1,x1/TILE),ty1=Math.min((pattern.h-1)/TILE,y1/TILE);
+        for(int ty=ty0;ty<=ty1;ty++)for(int tx=tx0;tx<=tx1;tx++){
+            int[] values=index.get(ty*tileColumns+tx);if(values!=null)for(int value:values)visible.set(value);
+        }
+        return visible;
+    }
     GridView(Context c,Pattern p,Runnable onEdit) {
-        super(c);pattern=p;this.onEdit=onEdit;indexElements();setBackgroundColor(0xffeee9dd);
+        super(c);pattern=p;this.onEdit=onEdit;indexElements();setBackgroundColor(0xffeee9dd);setLayerType(View.LAYER_TYPE_HARDWARE,null);
         zoom=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d){
                 float prev=cell;cell=Math.max(3,Math.min(140,cell*d.getScaleFactor()));
@@ -59,8 +75,9 @@ final class GridView extends View {
             }
         }
         if(!pattern.elements.isEmpty()){
+            BitSet visible=visibleElements(x0,y0,x1,y1);
             for(int pass=0;pass<2;pass++){
-                for(int i=0;i<pattern.elements.size();i++){
+                for(int i=visible.nextSetBit(0);i>=0;i=visible.nextSetBit(i+1)){
                     Pattern.Element e=pattern.elements.get(i);
                     if(e.line()!=(pass==1))continue;
                     if(Math.max(e.x,e.x2)+1<x0||Math.min(e.x,e.x2)>x1||Math.max(e.y,e.y2)+1<y0||Math.min(e.y,e.y2)>y1)continue;
@@ -100,7 +117,7 @@ final class GridView extends View {
         if(x<0||y<0||x>=pattern.w||y>=pattern.h)return;
         if(!pattern.elements.isEmpty()){
             float tx=(xx-ox)/cell,ty=(yy-oy)/cell;
-            ArrayList<Integer> choices=index.get(y*pattern.w+x);if(choices==null)return;
+            int[] choices=index.get((y/TILE)*tileColumns+(x/TILE));if(choices==null)return;
             int best=-1;float distance=.8f;boolean value=mode==1;
             for(int n:choices){
                 Pattern.Element e=pattern.elements.get(n);int k=pattern.cells.length+n;
