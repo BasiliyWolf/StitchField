@@ -59,7 +59,9 @@ final class PdfPatternReader {
         ArrayList<ArrayList<G>> chart=new ArrayList<>();for(ArrayList<G> r:good)if(r.size()>=typical*.65&&r.size()<=typical*1.35)chart.add(r);if(chart.size()<10)return null;
         ArrayList<Float> diffs=new ArrayList<>();for(ArrayList<G> r:chart)for(int i=1;i<r.size();i++){float d=r.get(i).x-r.get(i-1).x;if(d>1&&d<30)diffs.add(d);}if(diffs.isEmpty())return null;Collections.sort(diffs);float step=diffs.get(diffs.size()/2);
         float minX=Float.MAX_VALUE;for(ArrayList<G> r:chart)minX=Math.min(minX,r.get(0).x);int w=0;for(ArrayList<G> r:chart)for(G g:r)w=Math.max(w,Math.round((g.x-minX)/step)+1);if(w<15||w>250)return null;
-        String[] cells=new String[w*chart.size()];for(int y=0;y<chart.size();y++)for(G g:chart.get(y)){int x=Math.round((g.x-minX)/step);if(x>=0&&x<w)cells[y*w+x]=g.s;}return new Block(w,chart.size(),cells,chart,step);
+        ArrayList<Float> ydiffs=new ArrayList<>();for(int i=1;i<chart.size();i++){float d=chart.get(i).get(0).y-chart.get(i-1).get(0).y;if(d>1&&d<30)ydiffs.add(d);}Collections.sort(ydiffs);float ystep=ydiffs.isEmpty()?step:ydiffs.get(ydiffs.size()/2);
+        float minY=Float.MAX_VALUE,maxY=-Float.MAX_VALUE;for(ArrayList<G> row:chart){float y=row.get(0).y;minY=Math.min(minY,y);maxY=Math.max(maxY,y);}int h=Math.round((maxY-minY)/ystep)+1;if(h<10||h>300)return null;
+        String[] cells=new String[w*h];for(ArrayList<G> row:chart){int y=Math.round((row.get(0).y-minY)/ystep);for(G g:row){int x=Math.round((g.x-minX)/step);if(x>=0&&x<w&&y>=0&&y<h)cells[y*w+x]=g.s;}}return new Block(w,h,cells,chart,step);
     }
     static void sampleColors(Block block,Bitmap image,HashMap<String,ColorStat> out){
         float scale=image.getWidth()/595f;ArrayList<Float> gaps=new ArrayList<>();for(int i=1;i<block.rows.size();i++){float d=block.rows.get(i).get(0).y-block.rows.get(i-1).get(0).y;if(d>1&&d<30)gaps.add(d);}Collections.sort(gaps);float sy=gaps.isEmpty()?block.step:gaps.get(gaps.size()/2);
