@@ -20,7 +20,7 @@ final class XsdReader {
         byte[] data=MainActivity.read(input,MAX);R r=new R(data);
         if(r.u16()!=0x0510)throw new IOException("Это не схема Pattern Maker XSD");
         r.skip(4);int a=r.u16(),b=r.u16(),c=r.u16(),d=r.u16();
-        String version=b+"."+a+"."+d+"."+c;if(!"4.8.4.12".equals(version))throw new IOException("Версия XSD "+version+" пока не поддерживается");
+        String version=b+"."+a+"."+d+"."+c;if(!"4.8.4.12".equals(version)&&!"4.6.4.3".equals(version))throw new IOException("Версия XSD "+version+" пока не поддерживается");
         r.skip(727);int w=r.u16(),h=r.u16();long total=(long)w*h;if(w<1||h<1||total>1_000_000)throw new IOException("Некорректный размер XSD: "+w+" × "+h);
         long small=r.u32();r.u16();int spiX=r.u16(),spiY=r.u16();r.skip(4);
         if(r.u16()!=0x1600)throw new IOException("Неизвестная палитра XSD");
@@ -44,7 +44,7 @@ final class XsdReader {
                 int kind=value>>>24,index=(value>>>16)&255,cell=kind==0&&index<n?index:-1;if(written+repeat>cells.length)throw new IOException("Блок XSD выходит за размер схемы");Arrays.fill(cells,written,written+repeat,cell);written+=repeat;
             }
         }
-        String clean=filename.replaceFirst("(?i)\\.xsd$","");Pattern p=new Pattern(title.isEmpty()?clean:title,w,h,colors,cells);p.labels=labels;return p;
+        String clean=filename.replaceFirst("(?i)\\.xsd$","");Pattern p=new Pattern(title.isEmpty()?clean:title,w,h,colors,cells);for(int i=0;i<labels.length;i++)labels[i]=labels[i]+" · XSD "+version;p.labels=labels;return p;
     }
 }
 

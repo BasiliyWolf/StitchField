@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
         TextView assoc=chip("Ассоциации файлов",false,this::associationSettings);assoc.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_library,0,0,0);assoc.setCompoundDrawablePadding(dp(8));body.addView(assoc,new LinearLayout.LayoutParams(-1,-2));gap(body,10);
         TextView formats=text("Открывать через StitchField: SAGA, OXS, StitchField JSON и PDF",14,MUTED,false);formats.setPadding(dp(8),0,dp(8),0);body.addView(formats);gap(body,18);
         TextView theme=chip("Тема оформления",false,this::chooseTheme);theme.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_theme,0,0,0);theme.setCompoundDrawablePadding(dp(8));body.addView(theme,new LinearLayout.LayoutParams(-1,-2));gap(body,18);
-        TextView info=text("Версия 0.7.0\nAndroid 11+",14,INK,false);info.setPadding(dp(14),dp(14),dp(14),dp(14));info.setBackground(bg(WHITE,12));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(body);
+        TextView info=text("Версия 0.7.1\nAndroid 11+",14,INK,false);info.setPadding(dp(14),dp(14),dp(14),dp(14));info.setBackground(bg(WHITE,12));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(body);
     }
     void chooseTheme(){
         int selected=getSharedPreferences("ui",MODE_PRIVATE).getInt("theme",0);
@@ -323,7 +323,7 @@ public class MainActivity extends Activity {
                 p=Pattern.fromBitmap(n.replaceFirst("\\.[^.]+$",""),b,120);b.recycle();
             }
             patterns.add(p);save(p);editor(p);
-        }catch(Exception e){toast("Ошибка импорта: "+e.getMessage());}
+        }catch(Exception e){reportError("Ошибка импорта "+n,e);}
     }
     @Override protected void onPause(){super.onPause();if(current!=null)save(current);}
     @Override public void onBackPressed(){if(current!=null)library();else super.onBackPressed();}
