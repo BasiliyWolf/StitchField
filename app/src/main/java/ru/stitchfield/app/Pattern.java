@@ -6,7 +6,7 @@ import java.util.*;
 
 final class Pattern {
     static final String SYMBOLS = "●■▲◆✚✖○□△◇＋×123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    String id, name;
+    String id, name, sourceFormat="";
     int w,h;
     int[] colors, cells; String[] labels;
     BitSet done = new BitSet();
@@ -33,7 +33,7 @@ final class Pattern {
     int count(int i, boolean completed){int n=0;for(int k=0;k<cells.length;k++)if(cells[k]==i&&(!completed||done.get(k)))n++;for(int k=0;k<elements.size();k++)if(elements.get(k).color==i&&(!completed||done.get(cells.length+k)))n++;return n;}
     JSONObject json() throws JSONException {
         JSONObject o=new JSONObject();
-        o.put("format","stitchfield-1");o.put("id",id);o.put("name",name);o.put("width",w);o.put("height",h);
+        o.put("format","stitchfield-1");o.put("id",id);o.put("name",name);o.put("source",sourceFormat);o.put("width",w);o.put("height",h);
         JSONArray a=new JSONArray(), b=new JSONArray(), d=new JSONArray();
         for(int c:colors)a.put(String.format(Locale.ROOT,"#%06X",c&0xffffff));
         for(int c:cells)b.put(c);
@@ -54,7 +54,7 @@ final class Pattern {
         }
         for(int i=0;i<cells.length;i++){cells[i]=b.getInt(i);if(cells[i]<-1||cells[i]>=cols.length)throw new JSONException("Некорректный индекс цвета");}
         Pattern p=new Pattern(o.optString("name","Схема"),w,h,cols,cells);
-        JSONArray names=o.optJSONArray("labels"); if(names!=null)for(int i=0;i<Math.min(names.length(),cols.length);i++)p.labels[i]=names.optString(i,""); String id=o.optString("id");if(id.matches("[a-zA-Z0-9-]{1,64}"))p.id=id;
+        p.sourceFormat=o.optString("source","");JSONArray names=o.optJSONArray("labels"); if(names!=null)for(int i=0;i<Math.min(names.length(),cols.length);i++)p.labels[i]=names.optString(i,""); String id=o.optString("id");if(id.matches("[a-zA-Z0-9-]{1,64}"))p.id=id;
         JSONArray els=o.optJSONArray("elements");
         if(els!=null){
             if(els.length()>500000)throw new JSONException("Слишком много элементов");

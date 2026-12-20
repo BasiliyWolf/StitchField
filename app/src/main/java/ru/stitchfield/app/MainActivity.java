@@ -19,9 +19,9 @@ import java.util.*;
 public class MainActivity extends Activity {
     static int BG,INK,GREEN,SOFT,WHITE,MUTED;
     boolean dark;
-    static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12,SAGA_KEY=13,EXPORT_LOG=14;
+    static final int OPEN=10,EXPORT=11,SCAN_FOLDER=12,SAGA_KEY=13,EXPORT_LOG=14,EXPORT_OXS=15,EXPORT_XSD=16;
     File pendingLog;
-    Uri pendingSaga;
+    Uri pendingSaga;String pendingExportFormat;
     final ArrayList<Pattern> patterns=new ArrayList<>();
     final ArrayList<View> libraryCards=new ArrayList<>();
     Pattern current; GridView grid; LinearLayout root,palette; HorizontalScrollView paletteBar; TextView progress;
@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
         TextView title=text(p.name,17,INK,true);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);caption.addView(title);
         progress=text("",12,GREEN,true);caption.addView(progress);setProgress();head.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
         ImageButton full=iconButton(R.drawable.ic_fullscreen,"Полный экран",()->{});head.addView(full,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        head.addView(iconButton(R.drawable.ic_more,"Меню",this::actions),new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(head);
+        head.addView(iconButton(R.drawable.ic_more,"Меню",this::workspaceActions),new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(head);
 
         grid=new GridView(this,p,()->{setProgress();scheduleSave();});grid.mode=1;
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
@@ -182,6 +182,12 @@ public class MainActivity extends Activity {
             s.setOnClickListener(v->{grid.filter=grid.filter==idx?-1:idx;grid.invalidate();refreshPalette();}); s.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(p.symbol(idx)+"  "+p.labels[idx]).setMessage(String.format(Locale.ROOT,"#%06X  ·  %d / %d",p.colors[idx]&0xffffff,p.count(idx,true),p.count(idx,false))).setPositiveButton("OK",null).show();return true;});
         }
     }
+    void workspaceActions(){
+        ArrayList<String> items=new ArrayList<>();items.add("Экспорт проекта с прогрессом");if("pdf".equals(current.sourceFormat))items.add("Сохранить PDF-схему как XSD или OXS");items.add("Сбросить прогресс");
+        new AlertDialog.Builder(this).setTitle(current.name).setItems(items.toArray(new String[0]),(d,i)->{String choice=items.get(i);if(choice.startsWith("Экспорт"))export();else if(choice.startsWith("Сохранить"))choosePatternExport();else new AlertDialog.Builder(this).setTitle("Сбросить все отметки?").setPositiveButton("Сбросить",(a,b)->{grid.snapshot();current.done.clear();grid.invalidate();setProgress();scheduleSave();}).setNegativeButton("Отмена",null).show();}).show();
+    }
+    void choosePatternExport(){new AlertDialog.Builder(this).setTitle("Формат схемы").setItems(new String[]{"XSD — Pattern Maker","OXS — открытый формат"},(d,i)->{pendingExportFormat=i==0?"xsd":"oxs";Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType(i==0?"application/octet-stream":"application/xml");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.putExtra(Intent.EXTRA_TITLE,current.name+"."+pendingExportFormat);startActivityForResult(intent,i==0?EXPORT_XSD:EXPORT_OXS);}).setNegativeButton("Отмена",null).show();}
+    void writePatternExport(Uri uri,boolean xsd){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");if(xsd)PatternExporter.xsd(current,out);else PatternExporter.oxs(current,out);toast("Схема и прогресс сохранены");}catch(Exception e){reportError("Ошибка сохранения "+(xsd?"XSD":"OXS"),e);}}
     final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     Runnable pending;
     void scheduleSave(){
@@ -263,7 +269,7 @@ public class MainActivity extends Activity {
         ProgressDialog dialog=ProgressDialog.show(this,"Импорт PDF","Распознавание сетки и символов…",true,false);
         new Thread(()->{try{
             Pattern p;try(InputStream in=getContentResolver().openInputStream(uri)){p=PdfPatternReader.read(this,in,filename);}
-            runOnUiThread(()->{dialog.dismiss();patterns.add(p);save(p);editor(p);});
+            runOnUiThread(()->{dialog.dismiss();p.sourceFormat="pdf";patterns.add(p);save(p);editor(p);});
         }catch(Exception e){runOnUiThread(()->{dialog.dismiss();reportError("Ошибка распознавания PDF",e);});}}).start();
     }
     void reportError(String title,Throwable error){
@@ -301,6 +307,7 @@ public class MainActivity extends Activity {
             try(InputStream in=new FileInputStream(pendingLog);OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");byte[] b=new byte[8192];for(int n;(n=in.read(b))>0;)out.write(b,0,n);toast("LOG сохранён");}
             catch(Exception e){toast("Ошибка сохранения LOG: "+e.getMessage());}return;
         }
+        if((request==EXPORT_XSD||request==EXPORT_OXS)&&current!=null){writePatternExport(uri,request==EXPORT_XSD);return;}
         if(request==EXPORT&&current!=null){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");out.write(current.json().toString().getBytes(StandardCharsets.UTF_8));toast("Проект сохранён");}catch(Exception e){toast("Ошибка экспорта: "+e.getMessage());}return;}
         if(request!=OPEN)return;
         String n=name(uri),lower=n.toLowerCase(Locale.ROOT);
