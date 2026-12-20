@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
             desc.addView(text(p.name,17,INK,true));gap(desc,5);desc.addView(text(p.w+" × "+p.h+" клеток",13,MUTED,false));gap(desc,8);
             desc.addView(text(percent(p)+"%  •  "+p.completed()+" / "+p.active(),13,GREEN,true));
             ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(percent(p));desc.addView(bar);
-            card.addView(desc,new LinearLayout.LayoutParams(0,-2,1));card.setOnClickListener(v->editor(p));
+            card.addView(desc,new LinearLayout.LayoutParams(0,-2,1));ImageButton remove=iconButton(R.drawable.ic_delete,"Удалить "+p.name,()->delete(p));remove.setBackgroundColor(Color.TRANSPARENT);remove.setColorFilter(MUTED);card.addView(remove,new LinearLayout.LayoutParams(dp(44),dp(44)));card.setOnClickListener(v->editor(p));
             card.setTag(p.name.toLowerCase(Locale.ROOT));libraryCards.add(card);
             card.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(p.name).setItems(new String[]{"Переименовать","Удалить"},(d,i)->{if(i==0)rename(p);else delete(p);}).show();return true;});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);items.addView(card,lp);
@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
         TextView assoc=chip("Ассоциации файлов",false,this::associationSettings);assoc.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_library,0,0,0);assoc.setCompoundDrawablePadding(dp(8));body.addView(assoc,new LinearLayout.LayoutParams(-1,-2));gap(body,10);
         TextView formats=text("Открывать через StitchField: SAGA, OXS, StitchField JSON и PDF",14,MUTED,false);formats.setPadding(dp(8),0,dp(8),0);body.addView(formats);gap(body,18);
         TextView theme=chip("Тема оформления",false,this::chooseTheme);theme.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_theme,0,0,0);theme.setCompoundDrawablePadding(dp(8));body.addView(theme,new LinearLayout.LayoutParams(-1,-2));gap(body,18);
-        TextView info=text("Версия 0.6.0\nAndroid 11+",14,INK,false);info.setPadding(dp(14),dp(14),dp(14),dp(14));info.setBackground(bg(WHITE,12));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(body);
+        TextView info=text("Версия "+BuildConfig.VERSION_NAME+"\nAndroid 11+",14,INK,false);info.setPadding(dp(14),dp(14),dp(14),dp(14));info.setBackground(bg(WHITE,12));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(body);
     }
     void chooseTheme(){
         int selected=getSharedPreferences("ui",MODE_PRIVATE).getInt("theme",0);
@@ -206,7 +206,7 @@ public class MainActivity extends Activity {
     }
     boolean supportedName(String name){
         String n=name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".saga")||n.endsWith(".oxs")||n.endsWith(".json")||n.endsWith(".stitchfield")||n.endsWith(".pdf");
+        return n.endsWith(".saga")||n.endsWith(".oxs")||n.endsWith(".xsd")||n.endsWith(".json")||n.endsWith(".stitchfield")||n.endsWith(".pdf");
     }
     void collectDocuments(Uri tree,String parent,int depth,ArrayList<Uri> uris,ArrayList<String> names)throws Exception{
         if(depth>16||uris.size()>=500)return;
@@ -234,6 +234,8 @@ public class MainActivity extends Activity {
                     try(InputStream in=getContentResolver().openInputStream(uri)){imported.addAll(SagaReader.read(in,n,key));}
                 }else if(lower.endsWith(".oxs")){
                     try(InputStream in=getContentResolver().openInputStream(uri)){imported.add(OxsReader.read(in,n));}
+                }else if(lower.endsWith(".xsd")){
+                    try(InputStream in=getContentResolver().openInputStream(uri)){imported.add(XsdReader.read(in,n));}
                 }else if(lower.endsWith(".pdf")){
                     try(InputStream in=getContentResolver().openInputStream(uri)){imported.add(PdfPatternReader.read(this,in,n));}
                 }else{
@@ -304,10 +306,10 @@ public class MainActivity extends Activity {
         String n=name(uri),lower=n.toLowerCase(Locale.ROOT);
         if(lower.endsWith(".saga")){importSaga(uri);return;}
         if(lower.endsWith(".pdf")){importPdf(uri,n);return;}
-        if(lower.endsWith(".xsd")||lower.endsWith(".pat")){toast("Импорт этого формата ещё не реализован");return;}
+        if(lower.endsWith(".pat")){toast("Импорт PAT ещё не реализован");return;}
         try{
             Pattern p;
-            if(lower.endsWith(".oxs")){ try(InputStream in=getContentResolver().openInputStream(uri)){p=OxsReader.read(in,n);} }else if(lower.endsWith(".json")||lower.endsWith(".stitchfield")){
+            if(lower.endsWith(".oxs")){ try(InputStream in=getContentResolver().openInputStream(uri)){p=OxsReader.read(in,n);} }else if(lower.endsWith(".xsd")){try(InputStream in=getContentResolver().openInputStream(uri)){p=XsdReader.read(in,n);}}else if(lower.endsWith(".json")||lower.endsWith(".stitchfield")){
                 try(InputStream in=getContentResolver().openInputStream(uri)){p=Pattern.parse(new JSONObject(new String(read(in,24*1024*1024),StandardCharsets.UTF_8)));}
                 p.id=UUID.randomUUID().toString();
             }else{
