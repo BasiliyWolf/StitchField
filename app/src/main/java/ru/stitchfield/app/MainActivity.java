@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
         try{
             File dir=new File(getFilesDir(),"logs");dir.mkdirs();pendingLog=new File(dir,"stitchfield-"+System.currentTimeMillis()+".log");
             try(PrintWriter w=new PrintWriter(new OutputStreamWriter(new FileOutputStream(pendingLog),StandardCharsets.UTF_8))){
-                w.println("StitchField "+BuildConfig.VERSION_NAME);w.println("Android "+android.os.Build.VERSION.RELEASE+" (API "+android.os.Build.VERSION.SDK_INT+")");
+                w.println("StitchField 0.7.2");w.println("Android "+android.os.Build.VERSION.RELEASE+" (API "+android.os.Build.VERSION.SDK_INT+")");
                 w.println("Device: "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL);w.println();error.printStackTrace(w);
             }
         }catch(Exception ignored){pendingLog=null;}
