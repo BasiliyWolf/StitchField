@@ -6,8 +6,8 @@ android {
         applicationId 'ru.stitchfield.app'
         minSdk 30
         targetSdk 34
-        versionCode 10
-        versionName '0.7.2'
+        versionCode 11
+        versionName '0.7.3'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -18,4 +18,3 @@ android {
 dependencies {
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
 }
-

@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     Uri pendingSaga;
     final ArrayList<Pattern> patterns=new ArrayList<>();
     final ArrayList<View> libraryCards=new ArrayList<>();
-    Pattern current; GridView grid; LinearLayout root,palette; TextView progress;
+    Pattern current; GridView grid; LinearLayout root,palette; HorizontalScrollView paletteBar; TextView progress;
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle b){int tm=getSharedPreferences("ui",MODE_PRIVATE).getInt("theme",0);boolean sd=(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;setTheme(tm==2||(tm==0&&sd)?R.style.AppThemeDark:R.style.AppTheme);super.onCreate(b);applyThemeColors();load();if(patterns.isEmpty()){Pattern demo=Pattern.demo();patterns.add(demo);save(demo);}library();if(Intent.ACTION_VIEW.equals(getIntent().getAction())&&getIntent().getData()!=null)handler.post(()->openExternal(getIntent().getData()));}
     void applyThemeColors(){
@@ -103,11 +103,14 @@ public class MainActivity extends Activity {
     }
     void settings(){
         base();LinearLayout head=row();pad(head,14,12);head.addView(chip("‹",false,this::library));TextView title=text("Настройки",24,INK,true);title.setPadding(dp(12),0,0,0);head.addView(title);root.addView(head);
-        LinearLayout body=col();pad(body,20,12);
+        ScrollView scroll=new ScrollView(this);LinearLayout body=col();pad(body,20,12);scroll.addView(body);
+        body.addView(text("Внешний вид",14,GREEN,true));gap(body,8);
+        Switch centers=new Switch(this);centers.setText("Красные центровочные линии");centers.setTextColor(INK);centers.setTextSize(15);centers.setPadding(dp(14),dp(10),dp(14),dp(10));centers.setBackground(bg(WHITE,12));centers.setChecked(getSharedPreferences("ui",MODE_PRIVATE).getBoolean("center_lines",false));centers.setOnCheckedChangeListener((v,on)->getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean("center_lines",on).apply());body.addView(centers,new LinearLayout.LayoutParams(-1,-2));gap(body,10);
+        TextView resetPanel=chip("Сбросить положение панели режимов",false,()->{getSharedPreferences("ui",MODE_PRIVATE).edit().remove("tool_x").remove("tool_y").apply();toast("Положение панели сброшено");});body.addView(resetPanel,new LinearLayout.LayoutParams(-1,-2));gap(body,10);
         TextView assoc=chip("Ассоциации файлов",false,this::associationSettings);assoc.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_library,0,0,0);assoc.setCompoundDrawablePadding(dp(8));body.addView(assoc,new LinearLayout.LayoutParams(-1,-2));gap(body,10);
-        TextView formats=text("Открывать через StitchField: SAGA, OXS, StitchField JSON и PDF",14,MUTED,false);formats.setPadding(dp(8),0,dp(8),0);body.addView(formats);gap(body,18);
+        TextView formats=text("Открывать через StitchField: SAGA, XSD, OXS, StitchField JSON и PDF",14,MUTED,false);formats.setPadding(dp(8),0,dp(8),0);body.addView(formats);gap(body,18);
         TextView theme=chip("Тема оформления",false,this::chooseTheme);theme.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_theme,0,0,0);theme.setCompoundDrawablePadding(dp(8));body.addView(theme,new LinearLayout.LayoutParams(-1,-2));gap(body,18);
-        TextView info=text("Версия 0.7.1\nAndroid 11+",14,INK,false);info.setPadding(dp(14),dp(14),dp(14),dp(14));info.setBackground(bg(WHITE,12));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(body);
+        body.addView(text("О приложении",14,GREEN,true));gap(body,8);LinearLayout info=col();pad(info,14,14);info.setBackground(bg(WHITE,12));info.addView(text("StitchField 0.7.3",16,INK,true));info.addView(text("Android 11+\nАвтор: BasiliyWolf",14,MUTED,false));gap(info,8);info.addView(chip("GitHub проекта",false,()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/BasiliyWolf/StitchField")))));body.addView(info,new LinearLayout.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
     }
     void chooseTheme(){
         int selected=getSharedPreferences("ui",MODE_PRIVATE).getInt("theme",0);
@@ -145,7 +148,7 @@ public class MainActivity extends Activity {
         LinearLayout caption=col();caption.setPadding(dp(10),0,dp(6),0);
         TextView title=text(p.name,17,INK,true);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);caption.addView(title);
         progress=text("",12,GREEN,true);caption.addView(progress);setProgress();head.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
-        ImageButton pan=iconButton(R.drawable.ic_pan,"Перемещение",()->{});head.addView(pan,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        ImageButton full=iconButton(R.drawable.ic_fullscreen,"Полный экран",()->{});head.addView(full,new LinearLayout.LayoutParams(dp(48),dp(48)));
         head.addView(iconButton(R.drawable.ic_more,"Меню",this::actions),new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(head);
 
         grid=new GridView(this,p,()->{setProgress();scheduleSave();});grid.mode=1;
@@ -158,17 +161,14 @@ public class MainActivity extends Activity {
         TextView display=chip("◉  Цвет",false,()->{});display.setOnClickListener(v->{grid.display=1-grid.display;display.setText(grid.display==0?"◉  Цвет":"✣  Знаки");grid.invalidate();});controls.addView(display,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(iconButton(R.drawable.ic_undo,"Отменить",grid::undo),new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(controls);
 
-        HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.setBackgroundColor(WHITE);
-        palette=row();pad(palette,8,7);hs.addView(palette);root.addView(hs);
-
-        TextView stitch=chip("＋  Вышивать",true,()->{});stitch.setTextSize(15);stitch.setElevation(dp(12));stitch.setBackground(bg(GREEN,24));stitch.setPadding(dp(22),0,dp(22),0);
-        FrameLayout.LayoutParams floating=new FrameLayout.LayoutParams(-2,dp(56),Gravity.END|Gravity.BOTTOM);floating.setMargins(dp(16),dp(16),dp(16),dp(128));screen.addView(stitch,floating);
-        stitch.setOnClickListener(v->{
-            if(grid.mode==1){grid.mode=2;stitch.setText("−  Снять");stitch.setBackground(bg(0xffa74d49,24));}
-            else{grid.mode=1;stitch.setText("＋  Вышивать");stitch.setBackground(bg(GREEN,24));}
-        });
-        pan.setOnClickListener(v->{grid.mode=0;stitch.setText("＋  Вышивать");stitch.setBackground(bg(SOFT,24));stitch.setTextColor(INK);});
-        stitch.setOnLongClickListener(v->{grid.mode=1;stitch.setText("＋  Вышивать");stitch.setBackground(bg(GREEN,24));stitch.setTextColor(WHITE);return true;});
+        paletteBar=new HorizontalScrollView(this);paletteBar.setHorizontalScrollBarEnabled(false);paletteBar.setBackgroundColor(WHITE);
+        palette=row();pad(palette,8,7);paletteBar.addView(palette);root.addView(paletteBar);
+        LinearLayout modes=row();modes.setElevation(dp(12));modes.setBackground(bg(WHITE,22));pad(modes,4,4);
+        modes.addView(chip("✋",false,()->grid.mode=0));modes.addView(chip("＋ Шить",true,()->grid.mode=1));modes.addView(chip("− Стереть",false,()->grid.mode=2));
+        android.content.SharedPreferences ui=getSharedPreferences("ui",MODE_PRIVATE);FrameLayout.LayoutParams floating=new FrameLayout.LayoutParams(-2,dp(56));floating.leftMargin=ui.getInt("tool_x",dp(16));floating.topMargin=ui.getInt("tool_y",dp(110));screen.addView(modes,floating);
+        final float[] drag=new float[4];modes.setOnTouchListener((v,e)->{if(e.getAction()==MotionEvent.ACTION_DOWN){drag[0]=e.getRawX();drag[1]=e.getRawY();drag[2]=v.getX();drag[3]=v.getY();return true;}if(e.getAction()==MotionEvent.ACTION_MOVE){v.setX(Math.max(0,Math.min(screen.getWidth()-v.getWidth(),drag[2]+e.getRawX()-drag[0])));v.setY(Math.max(0,Math.min(screen.getHeight()-v.getHeight(),drag[3]+e.getRawY()-drag[1])));return true;}if(e.getAction()==MotionEvent.ACTION_UP){ui.edit().putInt("tool_x",(int)v.getX()).putInt("tool_y",(int)v.getY()).apply();return true;}return false;});
+        TextView paletteToggle=chip("🎨 Цвета",true,()->paletteBar.setVisibility(paletteBar.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));paletteToggle.setVisibility(View.GONE);FrameLayout.LayoutParams paletteFloat=new FrameLayout.LayoutParams(-2,dp(52),Gravity.END|Gravity.BOTTOM);paletteFloat.setMargins(dp(12),dp(12),dp(12),dp(18));screen.addView(paletteToggle,paletteFloat);
+        final boolean[] fullscreen={false};full.setOnClickListener(v->{fullscreen[0]=!fullscreen[0];head.setVisibility(fullscreen[0]?View.GONE:View.VISIBLE);controls.setVisibility(fullscreen[0]?View.GONE:View.VISIBLE);paletteBar.setVisibility(fullscreen[0]?View.GONE:View.VISIBLE);paletteToggle.setVisibility(fullscreen[0]?View.VISIBLE:View.GONE);getWindow().getDecorView().setSystemUiVisibility(fullscreen[0]?(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY):(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));});
         refreshPalette();
     }
     void refreshPalette(){
@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
         try{
             File dir=new File(getFilesDir(),"logs");dir.mkdirs();pendingLog=new File(dir,"stitchfield-"+System.currentTimeMillis()+".log");
             try(PrintWriter w=new PrintWriter(new OutputStreamWriter(new FileOutputStream(pendingLog),StandardCharsets.UTF_8))){
-                w.println("StitchField 0.7.2");w.println("Android "+android.os.Build.VERSION.RELEASE+" (API "+android.os.Build.VERSION.SDK_INT+")");
+                w.println("StitchField 0.7.3");w.println("Android "+android.os.Build.VERSION.RELEASE+" (API "+android.os.Build.VERSION.SDK_INT+")");
                 w.println("Device: "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL);w.println();error.printStackTrace(w);
             }
         }catch(Exception ignored){pendingLog=null;}
@@ -329,3 +329,5 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed(){if(current!=null)library();else super.onBackPressed();}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 }
+
+

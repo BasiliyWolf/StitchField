@@ -15,7 +15,7 @@ final class GridView extends View {
     final Bitmap overview;
     final String[] symbols;
     final boolean dark;
-    boolean initialized=false, moved=false, multi=false, editing=false;
+    boolean initialized=false, moved=false, multi=false, editing=false, centerLines=false;
     Runnable onEdit;
     static final int TILE=8;
     final HashMap<Integer,int[]> index=new HashMap<>();
@@ -43,7 +43,7 @@ final class GridView extends View {
         return visible;
     }
     GridView(Context c,Pattern p,Runnable onEdit) {
-        super(c);pattern=p;this.onEdit=onEdit;int tm=c.getSharedPreferences("ui",Context.MODE_PRIVATE).getInt("theme",0);boolean sd=(c.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;dark=tm==2||(tm==0&&sd);indexElements();setBackgroundColor(dark?0xff111815:0xffeee9dd);setLayerType(View.LAYER_TYPE_HARDWARE,null);
+        super(c);pattern=p;this.onEdit=onEdit;int tm=c.getSharedPreferences("ui",Context.MODE_PRIVATE).getInt("theme",0);boolean sd=(c.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;dark=tm==2||(tm==0&&sd);centerLines=c.getSharedPreferences("ui",Context.MODE_PRIVATE).getBoolean("center_lines",false);indexElements();setBackgroundColor(dark?0xff111815:0xffeee9dd);setLayerType(View.LAYER_TYPE_HARDWARE,null);
         symbols=new String[p.colors.length];for(int i=0;i<symbols.length;i++)symbols[i]=p.symbol(i);
         overview=Bitmap.createBitmap(p.w,p.h,Bitmap.Config.ARGB_8888);int[] px=new int[p.cells.length];
         for(int i=0;i<px.length;i++)px[i]=p.cells[i]<0?(dark?0xff1b2421:0xfffffdf7):p.colors[p.cells[i]];overview.setPixels(px,0,p.w,0,0,p.w,p.h);
@@ -120,6 +120,11 @@ final class GridView extends View {
             paint.setStrokeWidth(1);
             for(int x=x0;x<=x1;x++){paint.setColor(x%10==0?0xff8e938a:0x446a7268);float px=ox+x*cell;c.drawLine(px,oy+y0*cell,px,oy+y1*cell,paint);}
             for(int y=y0;y<=y1;y++){paint.setColor(y%10==0?0xff8e938a:0x446a7268);float py=oy+y*cell;c.drawLine(ox+x0*cell,py,ox+x1*cell,py,paint);}
+            if(centerLines){
+                paint.setColor(0xffe53935);paint.setStrokeWidth(Math.max(2,cell*.08f));
+                float cx=ox+pattern.w*cell/2f,cy=oy+pattern.h*cell/2f;
+                c.drawLine(cx,oy+y0*cell,cx,oy+y1*cell,paint);c.drawLine(ox+x0*cell,cy,ox+x1*cell,cy,paint);
+            }
         }
     }
     static int contrast(int color){return ((color>>16&255)*299+(color>>8&255)*587+(color&255)*114)>140000?0xff242b27:0xfffaf7ee;}
@@ -168,4 +173,3 @@ final class GridView extends View {
     }
     @Override public boolean performClick(){super.performClick();return true;}
 }
-
