@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
         ArrayList<String> items=new ArrayList<>();items.add("Экспорт проекта с прогрессом");if("pdf".equals(current.sourceFormat))items.add("Сохранить PDF-схему как XSD или OXS");items.add("Сбросить прогресс");
         new AlertDialog.Builder(this).setTitle(current.name).setItems(items.toArray(new String[0]),(d,i)->{String choice=items.get(i);if(choice.startsWith("Экспорт"))export();else if(choice.startsWith("Сохранить"))choosePatternExport();else new AlertDialog.Builder(this).setTitle("Сбросить все отметки?").setPositiveButton("Сбросить",(a,b)->{grid.snapshot();current.done.clear();grid.invalidate();setProgress();scheduleSave();}).setNegativeButton("Отмена",null).show();}).show();
     }
-    void choosePatternExport(){new AlertDialog.Builder(this).setTitle("Формат схемы").setItems(new String[]{"XSD — Pattern Maker","OXS — открытый формат"},(d,i)->{pendingExportFormat=i==0?"xsd":"oxs";Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType(i==0?"application/octet-stream":"application/xml");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.putExtra(Intent.EXTRA_TITLE,current.name+"."+pendingExportFormat);startActivityForResult(intent,i==0?EXPORT_XSD:EXPORT_OXS);}).setNegativeButton("Отмена",null).show();}
+    void choosePatternExport(){new AlertDialog.Builder(this).setTitle("Формат схемы").setItems(new String[]{"XSD — Pattern Maker","OXS — открытый формат"},(d,i)->{pendingExportFormat=i==0?"xsd":"oxs";Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType("application/octet-stream");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.putExtra(Intent.EXTRA_TITLE,current.name+"."+pendingExportFormat);startActivityForResult(intent,i==0?EXPORT_XSD:EXPORT_OXS);}).setNegativeButton("Отмена",null).show();}
     void writePatternExport(Uri uri,boolean xsd){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Файл недоступен");if(xsd)PatternExporter.xsd(current,out);else PatternExporter.oxs(current,out);toast("Схема и прогресс сохранены");}catch(Exception e){reportError("Ошибка сохранения "+(xsd?"XSD":"OXS"),e);}}
     final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     Runnable pending;
@@ -215,7 +215,7 @@ public class MainActivity extends Activity {
     }
     boolean supportedName(String name){
         String n=name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".saga")||n.endsWith(".oxs")||n.endsWith(".xsd")||n.endsWith(".json")||n.endsWith(".stitchfield")||n.endsWith(".pdf");
+        return n.endsWith(".saga")||n.endsWith(".oxs")||n.endsWith(".oxs.xml")||n.endsWith(".xsd")||n.endsWith(".json")||n.endsWith(".stitchfield")||n.endsWith(".pdf");
     }
     void collectDocuments(Uri tree,String parent,int depth,ArrayList<Uri> uris,ArrayList<String> names)throws Exception{
         if(depth>16||uris.size()>=500)return;
@@ -241,7 +241,7 @@ public class MainActivity extends Activity {
                 if(lower.endsWith(".saga")){
                     byte[] key="i0dLlD2bl3432rMboA6YbTOYiKWtc31n00RWpTlqTYwxMKRU".getBytes(StandardCharsets.US_ASCII);
                     try(InputStream in=getContentResolver().openInputStream(uri)){imported.addAll(SagaReader.read(in,n,key));}
-                }else if(lower.endsWith(".oxs")){
+                }else if(lower.endsWith(".oxs")||lower.endsWith(".oxs.xml")){
                     try(InputStream in=getContentResolver().openInputStream(uri)){imported.add(OxsReader.read(in,n));}
                 }else if(lower.endsWith(".xsd")){
                     try(InputStream in=getContentResolver().openInputStream(uri)){imported.add(XsdReader.read(in,n));}
@@ -319,7 +319,7 @@ public class MainActivity extends Activity {
         if(lower.endsWith(".pat")){toast("Импорт PAT ещё не реализован");return;}
         try{
             Pattern p;
-            if(lower.endsWith(".oxs")){ try(InputStream in=getContentResolver().openInputStream(uri)){p=OxsReader.read(in,n);} }else if(lower.endsWith(".xsd")){try(InputStream in=getContentResolver().openInputStream(uri)){p=XsdReader.read(in,n);}}else if(lower.endsWith(".json")||lower.endsWith(".stitchfield")){
+            if(lower.endsWith(".oxs")||lower.endsWith(".oxs.xml")){ try(InputStream in=getContentResolver().openInputStream(uri)){p=OxsReader.read(in,n);} }else if(lower.endsWith(".xsd")){try(InputStream in=getContentResolver().openInputStream(uri)){p=XsdReader.read(in,n);}}else if(lower.endsWith(".json")||lower.endsWith(".stitchfield")){
                 try(InputStream in=getContentResolver().openInputStream(uri)){p=Pattern.parse(new JSONObject(new String(read(in,24*1024*1024),StandardCharsets.UTF_8)));}
                 p.id=UUID.randomUUID().toString();
             }else{
